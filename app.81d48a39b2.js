@@ -3555,7 +3555,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-df1029a1" };
+  BS.build = { version: "1.0.0-54e2bc8f" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -3721,16 +3721,8 @@
     scheduleMidnight();
   }
 
-  function inStandaloneMode() {
-    if (window.navigator.standalone === true) {
-      return true;
-    }
-    return !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
-  }
-
-  function layoutHeight() {
-    var height = window.innerHeight || document.documentElement.clientHeight || 768;
-    if (!inStandaloneMode() || !window.screen) {
+  function layoutHeight(width, height) {
+    if (window.navigator.standalone !== true || !window.screen) {
       return height;
     }
     var screenWidth = window.screen.width || 0;
@@ -3738,21 +3730,23 @@
     if (!screenWidth || !screenHeight) {
       return height;
     }
-    var width = window.innerWidth || document.documentElement.clientWidth || 1024;
-    var fullHeight = width > height ? Math.min(screenWidth, screenHeight) : Math.max(screenWidth, screenHeight);
+    var landscape = width > height;
+    var fullWidth = landscape ? Math.max(screenWidth, screenHeight) : Math.min(screenWidth, screenHeight);
+    var fullHeight = landscape ? Math.min(screenWidth, screenHeight) : Math.max(screenWidth, screenHeight);
     var shortfall = fullHeight - height;
-    if (shortfall > 0 && shortfall <= MAX_STANDALONE_SHORTFALL) {
-      return fullHeight;
+    if (Math.abs(width - fullWidth) > 1 || shortfall <= 0 || shortfall > MAX_STANDALONE_SHORTFALL) {
+      return height;
     }
-    return height;
+    return fullHeight;
   }
 
   function layout() {
     var width = window.innerWidth || document.documentElement.clientWidth || 1024;
-    var height = layoutHeight();
-    var scale = Math.min(width / 1024, height / 768);
+    var height = window.innerHeight || document.documentElement.clientHeight || 768;
+    var fitHeight = layoutHeight(width, height);
+    var scale = Math.min(width / 1024, fitHeight / 768);
     document.documentElement.style.fontSize = (16 * scale) + "px";
-    elements.viewport.style.height = height + "px";
+    elements.viewport.style.height = fitHeight > height ? fitHeight + "px" : "";
     elements.stage.style.setProperty("--ui-scale", String(scale));
   }
 
