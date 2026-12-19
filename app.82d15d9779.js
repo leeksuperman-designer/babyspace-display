@@ -3555,7 +3555,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-54e2bc8f" };
+  BS.build = { version: "1.0.0-d0e69181" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -3566,6 +3566,9 @@
   var analyzedSrc = "";
   var DAY_FONT_SIZES = { 3: "28.4375rem", 4: "22.5rem", 5: "18.75rem", 6: "15.75rem" };
   var MAX_STANDALONE_SHORTFALL = 100;
+  var layoutTimers = [];
+  var lastLayoutWidth = 0;
+  var lastLayoutHeight = 0;
   var lastTouchY = null;
 
   function cacheElements() {
@@ -3721,33 +3724,62 @@
     scheduleMidnight();
   }
 
+  function measureViewHeight() {
+    var probe = document.createElement("div");
+    probe.style.position = "fixed";
+    probe.style.top = "0";
+    probe.style.left = "0";
+    probe.style.width = "1px";
+    probe.style.height = "100vh";
+    probe.style.visibility = "hidden";
+    probe.style.pointerEvents = "none";
+    document.body.appendChild(probe);
+    var measured = probe.getBoundingClientRect().height;
+    document.body.removeChild(probe);
+    return measured;
+  }
+
   function layoutHeight(width, height) {
-    if (window.navigator.standalone !== true || !window.screen) {
+    var full = Math.max(height, measureViewHeight() || 0);
+    var screenWidth = window.screen ? window.screen.width || 0 : 0;
+    var screenHeight = window.screen ? window.screen.height || 0 : 0;
+    if (screenWidth && screenHeight) {
+      var landscape = width > height;
+      var fullWidth = landscape ? Math.max(screenWidth, screenHeight) : Math.min(screenWidth, screenHeight);
+      var screenFullHeight = landscape ? Math.min(screenWidth, screenHeight) : Math.max(screenWidth, screenHeight);
+      if (Math.abs(width - fullWidth) <= 1 && screenFullHeight > full) {
+        full = screenFullHeight;
+      }
+    }
+    if (full - height > MAX_STANDALONE_SHORTFALL) {
       return height;
     }
-    var screenWidth = window.screen.width || 0;
-    var screenHeight = window.screen.height || 0;
-    if (!screenWidth || !screenHeight) {
-      return height;
-    }
-    var landscape = width > height;
-    var fullWidth = landscape ? Math.max(screenWidth, screenHeight) : Math.min(screenWidth, screenHeight);
-    var fullHeight = landscape ? Math.min(screenWidth, screenHeight) : Math.max(screenWidth, screenHeight);
-    var shortfall = fullHeight - height;
-    if (Math.abs(width - fullWidth) > 1 || shortfall <= 0 || shortfall > MAX_STANDALONE_SHORTFALL) {
-      return height;
-    }
-    return fullHeight;
+    return full;
   }
 
   function layout() {
     var width = window.innerWidth || document.documentElement.clientWidth || 1024;
     var height = window.innerHeight || document.documentElement.clientHeight || 768;
-    var fitHeight = layoutHeight(width, height);
+    var standalone = window.navigator.standalone === true;
+    var fitHeight = standalone ? layoutHeight(width, height) : height;
     var scale = Math.min(width / 1024, fitHeight / 768);
     document.documentElement.style.fontSize = (16 * scale) + "px";
-    elements.viewport.style.height = fitHeight > height ? fitHeight + "px" : "";
+    elements.viewport.style.height = standalone ? fitHeight + "px" : "";
     elements.stage.style.setProperty("--ui-scale", String(scale));
+    lastLayoutWidth = width;
+    lastLayoutHeight = height;
+  }
+
+  function settleLayout() {
+    for (var i = 0; i < layoutTimers.length; i += 1) {
+      window.clearTimeout(layoutTimers[i]);
+    }
+    layoutTimers = [];
+    layout();
+    var delays = [120, 300, 600, 1200, 2000, 3500];
+    for (var j = 0; j < delays.length; j += 1) {
+      layoutTimers.push(window.setTimeout(layout, delays[j]));
+    }
   }
 
   function findScrollable(node) {
@@ -3783,6 +3815,9 @@
 
   function lockViewportPan() {
     document.addEventListener("touchstart", function (event) {
+      if (window.innerWidth !== lastLayoutWidth || window.innerHeight !== lastLayoutHeight) {
+        settleLayout();
+      }
       if (event.touches && event.touches.length === 1) {
         lastTouchY = event.touches[0].clientY;
       } else {
@@ -3846,21 +3881,33 @@
 
   function boot() {
     cacheElements();
-    layout();
+    settleLayout();
     lockViewportPan();
-    window.addEventListener("resize", layout, false);
-    window.addEventListener("orientationchange", function () {
-      layout();
-      window.setTimeout(layout, 120);
-    }, false);
+    window.addEventListener("resize", settleLayout, false);
+    window.addEventListener("orientationchange", settleLayout, false);
+    var orientation = window.matchMedia ? window.matchMedia("(orientation: portrait)") : null;
+    if (orientation) {
+      if (orientation.addEventListener) {
+        orientation.addEventListener("change", settleLayout, false);
+      } else if (orientation.addListener) {
+        orientation.addListener(settleLayout);
+      }
+    }
+    if (window.visualViewport && window.visualViewport.addEventListener) {
+      window.visualViewport.addEventListener("resize", settleLayout, false);
+    }
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) {
         clearMidnightTimer();
       } else {
         resumeTimeSensitive();
+        settleLayout();
       }
     }, false);
-    window.addEventListener("pageshow", resumeTimeSensitive, false);
+    window.addEventListener("pageshow", function () {
+      resumeTimeSensitive();
+      settleLayout();
+    }, false);
     window.addEventListener("focus", resumeTimeSensitive, false);
     elements.art.addEventListener("load", analyzeArtworkIfNeeded, false);
     if (elements.buildVersion) {
