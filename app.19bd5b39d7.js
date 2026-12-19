@@ -3555,7 +3555,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-7eaf4e91" };
+  BS.build = { version: "1.0.0-917864c5" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -3565,7 +3565,6 @@
   var analysis = null;
   var analyzedSrc = "";
   var DAY_FONT_SIZES = { 3: "28.4375rem", 4: "22.5rem", 5: "18.75rem", 6: "15.75rem" };
-  var MAX_STANDALONE_SHORTFALL = 100;
   var layoutTimers = [];
   var lastLayoutWidth = 0;
   var lastLayoutHeight = 0;
@@ -3724,49 +3723,11 @@
     scheduleMidnight();
   }
 
-  function measureViewHeight() {
-    var probe = document.createElement("div");
-    probe.style.position = "fixed";
-    probe.style.top = "0";
-    probe.style.left = "0";
-    probe.style.width = "1px";
-    probe.style.height = "100vh";
-    probe.style.visibility = "hidden";
-    probe.style.pointerEvents = "none";
-    document.body.appendChild(probe);
-    var measured = probe.getBoundingClientRect().height;
-    document.body.removeChild(probe);
-    return measured;
-  }
-
-  function layoutHeight(width, height) {
-    var full = Math.max(height, measureViewHeight() || 0);
-    var screenWidth = window.screen ? window.screen.width || 0 : 0;
-    var screenHeight = window.screen ? window.screen.height || 0 : 0;
-    if (screenWidth && screenHeight) {
-      var landscape = width > height;
-      var fullWidth = landscape ? Math.max(screenWidth, screenHeight) : Math.min(screenWidth, screenHeight);
-      var screenFullHeight = landscape ? Math.min(screenWidth, screenHeight) : Math.max(screenWidth, screenHeight);
-      if (Math.abs(width - fullWidth) <= 1 && screenFullHeight > full) {
-        full = screenFullHeight;
-      }
-    }
-    if (full - height > MAX_STANDALONE_SHORTFALL) {
-      return height;
-    }
-    return full;
-  }
-
   function layout() {
     var width = window.innerWidth || document.documentElement.clientWidth || 1024;
     var height = window.innerHeight || document.documentElement.clientHeight || 768;
-    var standalone = window.navigator.standalone === true;
-    var fitHeight = standalone ? layoutHeight(width, height) : height;
-    var scale = Math.min(width / 1024, fitHeight / 768);
+    var scale = Math.min(width / 1024, height / 768);
     document.documentElement.style.fontSize = (16 * scale) + "px";
-    elements.viewport.style.height = standalone ? fitHeight + "px" : "";
-    document.documentElement.style.height = standalone ? fitHeight + "px" : "";
-    document.body.style.height = standalone ? fitHeight + "px" : "";
     elements.stage.style.setProperty("--ui-scale", String(scale));
     lastLayoutWidth = width;
     lastLayoutHeight = height;
