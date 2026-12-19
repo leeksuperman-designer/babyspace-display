@@ -280,8 +280,16 @@
   }
 
   function parseDate(value) {
-    var text = BS.util.trim(value);
-    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    var text = BS.util.trim(value === null || value === undefined ? "" : String(value));
+    text = text
+      .replace(/[０-９]/g, function (digit) {
+        return String.fromCharCode(digit.charCodeAt(0) - 0xFEE0);
+      })
+      .replace(/[－—–‐]/g, "-")
+      .replace(/／/g, "/")
+      .replace(/[．。]/g, ".");
+    var match = /^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?$/.exec(text) ||
+      /^(\d{4})(\d{2})(\d{2})$/.exec(text);
     if (!match) {
       return null;
     }
@@ -374,7 +382,6 @@
     millisecondsUntilNextBeijingDay: millisecondsUntilNextBeijingDay
   };
 })(window.Babyspace = window.Babyspace || {});
-
 
 (function (BS) {
   "use strict";
@@ -3186,16 +3193,18 @@
   function validate() {
     var name = BS.util.trim(elements.name.value);
     var rawDate = BS.util.trim(elements.birth.value);
+    var parsedDate = BS.date.parse(rawDate);
+    var normalizedDate = parsedDate ? parsedDate.text : rawDate;
     var errors = { name: "", birthDate: "" };
     if (!name || name.replace(/[\u200B-\u200D\uFEFF]/g, "") === "") {
       errors.name = "请给宝宝填一个名字。";
     } else if (BS.util.codePointLength(name) > 12) {
       errors.name = "名字最多 12 个字符。";
     }
-    if (!BS.date.parse(rawDate) || BS.date.daysSinceBirth(rawDate, Date.now()) === null) {
-      errors.birthDate = "请输入真实存在的日期（YYYY-MM-DD），且不能晚于今天。";
+    if (!parsedDate || BS.date.daysSinceBirth(normalizedDate, Date.now()) === null) {
+      errors.birthDate = "请输入真实存在的日期（如 2026-12-15 或 20261215），且不能晚于今天。";
     }
-    return { name: name, birthDate: rawDate, errors: errors };
+    return { name: name, birthDate: normalizedDate, errors: errors };
   }
 
   function focusables(container) {
@@ -3338,6 +3347,7 @@
       }
       return;
     }
+    elements.birth.value = result.birthDate;
     var draft = {
       name: result.name,
       birthDate: result.birthDate,
@@ -3414,6 +3424,12 @@
       clearBirthError();
       hideSaveError();
     });
+    elements.birth.addEventListener("blur", function () {
+      var parsed = BS.date.parse(elements.birth.value);
+      if (parsed) {
+        elements.birth.value = parsed.text;
+      }
+    }, false);
     var paletteIndex;
     for (paletteIndex = 0; paletteIndex < elements.paletteButtons.length; paletteIndex += 1) {
       elements.paletteButtons[paletteIndex].addEventListener("click", function () {
@@ -3499,7 +3515,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-0ea937c4" };
+  BS.build = { version: "1.0.0-f4c16995" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
