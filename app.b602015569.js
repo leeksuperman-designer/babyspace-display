@@ -2600,6 +2600,7 @@
   var pendingRestore = null;
   var backupRequest = 0;
   var confirmPreviousFocus = null;
+  var triggerRevealed = false;
   var PALETTE_HINTS = {
     auto: "按照片明暗自动切换",
     light: "固定用亮版文字色和浅色柔光",
@@ -3291,6 +3292,41 @@
     }
   }
 
+  function revealTrigger() {
+    if (triggerRevealed) {
+      return;
+    }
+    triggerRevealed = true;
+    elements.openSettings.hidden = false;
+  }
+
+  function onScreenClick(event) {
+    if (isOpen || triggerRevealed) {
+      return;
+    }
+    if (elements.layer.contains(event.target) || elements.openSettings.contains(event.target)) {
+      return;
+    }
+    revealTrigger();
+  }
+
+  function onRevealKeyDown(event) {
+    if (isOpen || triggerRevealed || event.isComposing) {
+      return;
+    }
+    var key = event.key || "";
+    if (key === "Enter" || key === " " || event.keyCode === 13 || event.keyCode === 32) {
+      event.preventDefault();
+      revealTrigger();
+      try {
+        elements.openSettings.focus();
+      } catch (ignore) {
+      }
+    } else if (key === "Tab" || event.keyCode === 9) {
+      revealTrigger();
+    }
+  }
+
   function close(restoreFocus, force) {
     if (!isOpen || (saving && !force)) {
       return;
@@ -3403,6 +3439,10 @@
   function init(options) {
     handlers = options;
     cacheElements();
+    triggerRevealed = false;
+    elements.openSettings.hidden = true;
+    BS.util.byId("screen").addEventListener("click", onScreenClick, false);
+    document.addEventListener("keydown", onRevealKeyDown, false);
     elements.openSettings.addEventListener("click", function () {
       open();
     });
@@ -3515,7 +3555,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-f4c16995" };
+  BS.build = { version: "1.0.0-ad9534af" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -3524,7 +3564,8 @@
   var defaultArtSrc = "";
   var analysis = null;
   var analyzedSrc = "";
-  var DAY_FONT_SIZES = { 3: "455px", 4: "360px", 5: "300px", 6: "252px" };
+  var DAY_FONT_SIZES = { 3: "28.4375rem", 4: "22.5rem", 5: "18.75rem", 6: "15.75rem" };
+  var lastTouchY = null;
 
   function cacheElements() {
     elements.stage = BS.util.byId("stage");
@@ -3547,7 +3588,7 @@
     if (DAY_FONT_SIZES[length]) {
       return DAY_FONT_SIZES[length];
     }
-    return length > 6 ? "210px" : "455px";
+    return length > 6 ? "13.125rem" : "28.4375rem";
   }
 
   function applyState() {
@@ -3555,7 +3596,7 @@
     var count = hasProfile ? BS.date.daysSinceBirth(state.birthDate, Date.now()) : null;
     var text = count === null ? "" : BS.date.formatDays(count);
     elements.number.textContent = text;
-    elements.number.style.fontSize = text ? dayFontSize(text) : "455px";
+    elements.number.style.fontSize = text ? dayFontSize(text) : "28.4375rem";
     elements.top.hidden = !hasProfile;
     elements.empty.hidden = hasProfile;
     elements.bottom.hidden = !hasProfile;
@@ -3682,7 +3723,66 @@
     var width = window.innerWidth || document.documentElement.clientWidth || 1024;
     var height = window.innerHeight || document.documentElement.clientHeight || 768;
     var scale = Math.min(width / 1024, height / 768);
-    elements.stage.style.transform = "translate(-50%, -50%) scale(" + scale + ")";
+    document.documentElement.style.fontSize = (16 * scale) + "px";
+    elements.stage.style.setProperty("--ui-scale", String(scale));
+  }
+
+  function findScrollable(node) {
+    while (node && node !== document.body && node !== document.documentElement) {
+      if (node.nodeType === 1) {
+        var style = window.getComputedStyle(node);
+        var overflowY = style.overflowY || style.overflow;
+        if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight + 1) {
+          return node;
+        }
+        if (node.tagName === "TEXTAREA" && node.scrollHeight > node.clientHeight + 1) {
+          return node;
+        }
+      }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function canScrollFromTouch(node, deltaY) {
+    if (deltaY > 0) {
+      return node.scrollTop > 0;
+    }
+    if (deltaY < 0) {
+      return node.scrollTop + node.clientHeight < node.scrollHeight - 1;
+    }
+    return true;
+  }
+
+  function stopGesture(event) {
+    event.preventDefault();
+  }
+
+  function lockViewportPan() {
+    document.addEventListener("touchstart", function (event) {
+      if (event.touches && event.touches.length === 1) {
+        lastTouchY = event.touches[0].clientY;
+      } else {
+        lastTouchY = null;
+      }
+    }, { passive: true });
+    document.addEventListener("touchmove", function (event) {
+      if (!event.touches || event.touches.length !== 1) {
+        event.preventDefault();
+        lastTouchY = null;
+        return;
+      }
+      var y = event.touches[0].clientY;
+      var deltaY = lastTouchY === null ? 0 : y - lastTouchY;
+      lastTouchY = y;
+      var scrollable = findScrollable(event.target);
+      if (!scrollable || !canScrollFromTouch(scrollable, deltaY)) {
+        event.preventDefault();
+      }
+    }, { passive: false });
+    document.addEventListener("gesturestart", stopGesture, false);
+    document.addEventListener("gesturechange", stopGesture, false);
+    document.addEventListener("gestureend", stopGesture, false);
   }
 
   function commit(draft) {
@@ -3724,6 +3824,7 @@
   function boot() {
     cacheElements();
     layout();
+    lockViewportPan();
     window.addEventListener("resize", layout, false);
     window.addEventListener("orientationchange", function () {
       layout();
