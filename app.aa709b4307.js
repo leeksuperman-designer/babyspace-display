@@ -3555,7 +3555,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-d0e69181" };
+  BS.build = { version: "1.0.0-7eaf4e91" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -3765,6 +3765,8 @@
     var scale = Math.min(width / 1024, fitHeight / 768);
     document.documentElement.style.fontSize = (16 * scale) + "px";
     elements.viewport.style.height = standalone ? fitHeight + "px" : "";
+    document.documentElement.style.height = standalone ? fitHeight + "px" : "";
+    document.body.style.height = standalone ? fitHeight + "px" : "";
     elements.stage.style.setProperty("--ui-scale", String(scale));
     lastLayoutWidth = width;
     lastLayoutHeight = height;
