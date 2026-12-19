@@ -1,1 +1,262 @@
-﻿<!doctype html><meta charset="utf-8"><title>Babyspace deployment pending</title><p>Babyspace deployment pending</p>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1412">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Babyspace">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+  <title>Babyspace · 宝宝成长展示屏</title>
+  <link rel="manifest" href="manifest.webmanifest?v=1.0.0-b97f03f4">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=1.0.0-b97f03f4">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon-180.png?v=1.0.0-b97f03f4">
+  <link rel="apple-touch-icon" sizes="167x167" href="assets/icons/apple-touch-icon-167.png?v=1.0.0-b97f03f4">
+  <link rel="apple-touch-icon" sizes="152x152" href="assets/icons/apple-touch-icon-152.png?v=1.0.0-b97f03f4">
+  <link rel="stylesheet" href="app.be636bf1fe.css">
+</head>
+<body>
+  <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="icon-sprig" viewBox="0 0 48 48">
+        <path d="M24 43V18M24 32c-8 0-13-4-15-11 8-1 13 2 15 8M24 26c5-1 9-4 11-11-6 0-10 3-11 8M24 17c-3-2-4-5-3-9 4 1 5 4 5 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="icon-sun" viewBox="0 0 72 72">
+        <circle cx="36" cy="36" r="12" fill="none" stroke="currentColor" stroke-width="3.4"/>
+        <path d="M36 12v7M36 53v7M12 36h7M53 36h7M19 19l5 5M48 48l5 5M53 19l-5 5M24 48l-5 5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="icon-partly" viewBox="0 0 72 72">
+        <circle cx="26" cy="25" r="9" fill="none" stroke="currentColor" stroke-width="3.2"/>
+        <path d="M26 8v5M26 37v5M9 25h5M38 25h5M14 13l4 4M34 33l4 4M38 13l-4 4M18 33l-4 4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        <path d="M24 55h30a10 10 0 0 0 1.3-19.9A16 16 0 0 0 25.8 39 9 9 0 0 0 24 55Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="icon-cloud" viewBox="0 0 72 72">
+        <path d="M18 52h36a12 12 0 0 0 1.5-23.9A20 20 0 0 0 20 31 11 11 0 0 0 18 52Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="icon-overcast" viewBox="0 0 72 72">
+        <path d="M24 41h27a9 9 0 0 0 1.2-17.9A15 15 0 0 0 26.8 27 8 8 0 0 0 24 41Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M18 57h35a10 10 0 0 0 1.3-19.9A17 17 0 0 0 20 43 9.5 9.5 0 0 0 18 57Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+      <symbol id="icon-rain" viewBox="0 0 72 72">
+        <path d="M19 45h35a11 11 0 0 0 1.5-21.9A19 19 0 0 0 21 27.5 10 10 0 0 0 19 45Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M25 53l-3 8M39 53l-3 8M53 53l-3 8" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="icon-snow" viewBox="0 0 72 72">
+        <path d="M19 43h35a11 11 0 0 0 1.5-21.9A19 19 0 0 0 21 25.5 10 10 0 0 0 19 43Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M25 52v11M20 55l10 5M30 55l-10 5M44 52v11M39 55l10 5M49 55l-10 5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="icon-fog" viewBox="0 0 72 72">
+        <path d="M20 35h34a10 10 0 0 0 1.3-19.9A18 18 0 0 0 21.8 21 9 9 0 0 0 20 35Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M15 47h42M20 56h32M26 65h22" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="icon-storm" viewBox="0 0 72 72">
+        <path d="M19 43h35a11 11 0 0 0 1.5-21.9A19 19 0 0 0 21 25.5 10 10 0 0 0 19 43Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M38 46l-7 12h8l-3 11 13-16h-8l4-7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div id="viewport">
+    <main id="stage" aria-label="宝宝成长展示屏">
+      <section class="screen" id="screen" aria-label="宝宝成长主画面">
+        <img id="artImage" class="art" src="assets/field-illustration.jpg?v=1.0.0-b97f03f4" alt="清晨的原野里，宝宝和枣红色小马坐在开满野花的草坡上">
+        <div class="a-wash" id="toneWash" aria-hidden="true"></div>
+
+        <header class="a-top" id="topContent" hidden>
+          <div class="a-name-row">
+            <svg class="a-sprig" viewBox="0 0 48 48" aria-hidden="true"><use href="#icon-sprig" xlink:href="#icon-sprig"></use></svg>
+            <span class="a-name" id="childNameDisplay"></span>
+          </div>
+          <div class="a-lead">来到世界的第</div>
+          <div class="a-days">
+            <span class="a-number" id="daysNumber"></span>
+            <span class="a-unit">天</span>
+          </div>
+        </header>
+
+        <div class="empty-state" id="emptyState" hidden>
+          <h1 class="empty-title">还没有宝宝资料</h1>
+          <p class="empty-text">点右上角「设置」，填上名字和出生日期。</p>
+        </div>
+
+        <footer class="a-bottom" id="bottomInfo" hidden>
+          <div class="a-date">
+            <div class="a-western"><span id="dateText"></span><span class="a-weekday" id="weekdayText"></span></div>
+            <div class="a-lunar" id="lunarText"></div>
+          </div>
+          <div class="a-weather" id="weatherBlock" hidden>
+            <svg class="a-weather-icon" id="weatherIcon" viewBox="0 0 72 72" aria-hidden="true"><use id="weatherIconUse" href="#icon-cloud" xlink:href="#icon-cloud"></use></svg>
+            <div>
+              <div class="a-weather-line">
+                <span class="a-temp" id="weatherTemp"></span>
+                <span class="a-cond" id="weatherCond"></span>
+                <span class="a-stale" id="weatherStale" hidden>已过期</span>
+              </div>
+              <div class="a-meta">
+                <span id="weatherHumidity"></span>
+                <span class="a-dot" aria-hidden="true">·</span>
+                <span id="weatherLocation"></span>
+              </div>
+              <div class="a-source">
+                <a id="weatherSource" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">数据来源：Open-Meteo</a>
+              </div>
+            </div>
+          </div>
+          <div class="a-weather-empty" id="weatherEmpty" hidden>
+            <span id="weatherEmptyText"></span>
+            <span class="a-dot" id="weatherEmptyDot" aria-hidden="true">·</span>
+            <span id="weatherEmptyLocation"></span>
+          </div>
+        </footer>
+
+        <button class="settings-trigger" id="openSettings" type="button" aria-haspopup="dialog" aria-controls="settingsLayer">
+          <svg class="settings-trigger-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h7M15 7h5M4 12h2M10 12h10M4 17h5M13 17h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="13" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="8" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="11" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          </svg>
+          <span>设置</span>
+        </button>
+      </section>
+
+      <div class="settings-layer" id="settingsLayer" hidden>
+        <div class="settings-backdrop" id="settingsBackdrop"></div>
+        <section class="settings-panel" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+          <div class="settings-head">
+            <div>
+              <div class="settings-kicker">设置</div>
+              <h2 id="settingsTitle">把画面调成你们喜欢的样子</h2>
+            </div>
+            <button type="button" class="settings-close" id="closeSettings" aria-label="关闭设置">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <form id="settingsForm" novalidate>
+            <div class="settings-body" id="settingsBody">
+              <div class="settings-field">
+                <label for="childName" class="settings-label">宝宝名字</label>
+                <input class="settings-input" type="text" id="childName" name="childName" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="最多 12 个字符">
+                <p class="settings-error" id="childNameError" role="alert" hidden></p>
+              </div>
+              <div class="settings-field">
+                <div class="settings-label-row">
+                  <label for="birthDate" class="settings-label">出生日期</label>
+                  <span class="settings-hint" id="birthDateHint">出生当天是第 1 天</span>
+                </div>
+                <input class="settings-input settings-date" type="text" id="birthDate" name="birthDate" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" placeholder="YYYY-MM-DD" aria-describedby="birthDateHint">
+                <p class="settings-error" id="birthDateError" role="alert" hidden></p>
+              </div>
+              <div class="settings-field">
+                <div class="settings-label-row">
+                  <div class="settings-label" id="paletteLabel">画面配色</div>
+                  <span class="settings-hint" id="paletteHint">按照片明暗自动切换</span>
+                </div>
+                <div class="palette-options" role="group" aria-labelledby="paletteLabel">
+                  <button type="button" class="palette-option" data-palette="auto" aria-pressed="true">自动</button>
+                  <button type="button" class="palette-option" data-palette="light" aria-pressed="false">亮版</button>
+                  <button type="button" class="palette-option" data-palette="dark" aria-pressed="false">暗版</button>
+                </div>
+                <div class="ink-colors">
+                  <label class="ink-control" for="lightInkPicker">
+                    <span class="ink-key">亮版文字</span>
+                    <span class="ink-value" id="lightInkCode">#0D3A31</span>
+                    <input class="ink-picker" type="color" id="lightInkPicker" value="#0d3a31" aria-label="亮版文字颜色">
+                  </label>
+                  <label class="ink-control" for="darkInkPicker">
+                    <span class="ink-key">暗版文字</span>
+                    <span class="ink-value" id="darkInkCode">#F8F0DC</span>
+                    <input class="ink-picker" type="color" id="darkInkPicker" value="#f8f0dc" aria-label="暗版文字颜色">
+                  </label>
+                  <button type="button" class="ink-reset" id="resetInk">恢复默认</button>
+                </div>
+              </div>
+              <div class="settings-field">
+                <div class="settings-label-row">
+                  <div class="settings-label" id="photoLabel">主视觉</div>
+                  <span class="settings-hint">任何比例都会居中裁满，不拉伸</span>
+                </div>
+                <div class="photo-setting" role="group" aria-labelledby="photoLabel">
+                  <span class="photo-summary" id="photoSummary" aria-live="polite">原野插画</span>
+                  <span class="file-button-wrap">
+                    <span class="small-button photo-pick-button" aria-hidden="true">选择照片</span>
+                    <input type="file" class="file-input-overlay" id="photoInput" name="photo" accept="image/*" aria-label="选择照片">
+                  </span>
+                  <button type="button" class="small-button small-button-quiet" id="modalRestoreArt" hidden>用回原野</button>
+                </div>
+                <p class="settings-error" id="photoError" role="alert" hidden></p>
+                <p class="photo-status" id="photoStatus" aria-live="polite"></p>
+              </div>
+              <div class="settings-field">
+                <div class="settings-label-row">
+                  <div class="settings-label" id="locationLabel">天气地点</div>
+                  <span class="settings-hint">不读取定位 · 保存后生效</span>
+                </div>
+                <div class="location-current">
+                  <span class="location-caption" id="locationCaption">当前地点</span>
+                  <span class="location-name" id="currentLocation">上海 · 闵行</span>
+                </div>
+                <div class="location-search-row">
+                  <input class="settings-input location-input" type="text" id="locationQuery" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="输入城市或区县，如 杭州 西湖" aria-label="搜索地点" aria-describedby="locationHint">
+                  <button type="button" class="small-button location-search-button" id="searchLocation">搜索</button>
+                </div>
+                <p class="location-hint" id="locationHint">地点搜索来自 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>；只发送你输入的搜索词，不读取设备定位。</p>
+                <p class="settings-error" id="locationError" role="alert" hidden></p>
+                <p class="location-status" id="locationStatus" aria-live="polite"></p>
+                <div class="location-results" id="locationResults" role="group" aria-label="地点候选" hidden></div>
+              </div>
+              <div class="settings-field">
+                <div class="settings-label-row">
+                  <div class="settings-label" id="backupLabel">备份与恢复</div>
+                  <span class="settings-hint">仅在本机生成 · 不上传</span>
+                </div>
+                <div class="backup-actions">
+                  <button type="button" class="small-button" id="exportBackup">导出备份</button>
+                  <span class="file-button-wrap backup-file-wrap">
+                    <span class="small-button backup-restore-button" aria-hidden="true">从备份恢复</span>
+                    <input type="file" class="file-input-overlay" id="backupInput" accept="application/json,text/plain" aria-label="从备份恢复">
+                  </span>
+                  <button type="button" class="small-button small-button-quiet backup-text-toggle" id="toggleBackupText" aria-expanded="false" aria-controls="backupTextPanel">文本备份 / 粘贴恢复</button>
+                </div>
+                <p class="settings-error" id="backupError" role="alert" hidden></p>
+                <p class="backup-status" id="backupStatus" aria-live="polite"></p>
+                <div class="backup-text-panel" id="backupTextPanel" hidden>
+                  <label class="settings-label backup-text-label" for="backupText">备份文本</label>
+                  <textarea class="settings-textarea" id="backupText" rows="4" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="backupTextHint"></textarea>
+                  <p class="location-hint" id="backupTextHint">导出后文本会自动出现在这里；可点「全选并复制」保存到本机备忘录。也可以把备份文本粘贴到这里，再点「从文本恢复」。</p>
+                  <div class="backup-text-actions">
+                    <button type="button" class="small-button" id="copyBackup">全选并复制</button>
+                    <button type="button" class="small-button" id="restoreBackupText">从文本恢复</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="settings-error settings-save-error" id="saveError" role="alert" hidden></p>
+            <div class="settings-foot">
+              <span class="settings-local">仅保存在这台 iPad<span class="build-version" id="buildVersion"></span></span>
+              <div class="settings-actions">
+                <button type="button" class="button-ghost" id="cancelSettings">取消</button>
+                <button type="submit" class="button-primary" id="saveSettings">完成</button>
+              </div>
+            </div>
+          </form>
+        </section>
+        <div class="confirm-layer" id="restoreConfirm" hidden>
+          <div class="confirm-backdrop" id="restoreConfirmBackdrop"></div>
+          <section class="confirm-panel" id="restoreConfirmPanel" role="alertdialog" aria-modal="true" aria-labelledby="restoreTitle" aria-describedby="restoreSummary">
+            <h3 id="restoreTitle">确定用这份备份替换当前资料吗？</h3>
+            <p class="confirm-summary" id="restoreSummary"></p>
+            <p class="settings-error" id="restoreError" role="alert" hidden></p>
+            <div class="confirm-actions">
+              <button type="button" class="button-ghost" id="cancelRestore">取消恢复</button>
+              <button type="button" class="button-primary" id="confirmRestore">确认恢复</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="app.f1a6099b84.js"></script>
+</body>
+</html>

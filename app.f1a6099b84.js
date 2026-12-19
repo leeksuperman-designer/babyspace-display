@@ -1,0 +1,3756 @@
+(function (BS) {
+  "use strict";
+
+  BS.util = {
+    byId: function (id) {
+      return document.getElementById(id);
+    },
+
+    trim: function (value) {
+      return String(value === null || value === undefined ? "" : value).replace(/^\s+|\s+$/g, "");
+    },
+
+    extend: function (target) {
+      var result = target || {};
+      var index;
+      var source;
+      var key;
+      for (index = 1; index < arguments.length; index += 1) {
+        source = arguments[index];
+        if (!source) {
+          continue;
+        }
+        for (key in source) {
+          if (Object.prototype.hasOwnProperty.call(source, key)) {
+            result[key] = source[key];
+          }
+        }
+      }
+      return result;
+    },
+
+    codePointLength: function (value) {
+      return String(value === null || value === undefined ? "" : value)
+        .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "_")
+        .length;
+    },
+
+    normalizeHex: function (value) {
+      var text = BS.util.trim(value).toLowerCase();
+      if (!text) {
+        return null;
+      }
+      if (text.charAt(0) !== "#") {
+        text = "#" + text;
+      }
+      if (/^#[0-9a-f]{3}$/.test(text)) {
+        text = "#" + text.charAt(1) + text.charAt(1) +
+          text.charAt(2) + text.charAt(2) +
+          text.charAt(3) + text.charAt(3);
+      }
+      if (!/^#[0-9a-f]{6}$/.test(text)) {
+        return null;
+      }
+      return text.toUpperCase();
+    }
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+
+/*!
+ * Babyspace lunar conversion (ES5) - solar 1900-01-31 .. 2100-12-31
+ * Data: Hong Kong Observatory Gregorian-Lunar Calendar Conversion Table
+ *   https://www.hko.gov.hk/en/gts/time/conversion.htm (DATA.GOV.HK terms; attribution required).
+ * Base table/algorithm: solarlunar 3.1.0 (ISC, Copyright (c) 2015, yize),
+ *   with HKO-corrected 1933 / 2057 / 2097 entries.
+ *
+ * ISC License
+ *
+ * Copyright (c) 2015, yize
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+(function (BS) {
+  'use strict';
+
+  var MIN_SOLAR_YEAR = 1900;
+  var MAX_SOLAR_YEAR = 2100;
+  var MIN_SOLAR_DAY = Date.UTC(1900, 0, 31);
+  var MAX_SOLAR_DAY = Date.UTC(2100, 11, 31);
+  var DAY_MS = 86400000;
+
+  var LUNAR_INFO = [
+    0x04bd8, 0x04ae0, 0x0a570, 0x054d5, 0x0d260, 0x0d950, 0x16554, 0x056a0, 0x09ad0, 0x055d2,
+    0x04ae0, 0x0a5b6, 0x0a4d0, 0x0d250, 0x1d255, 0x0b540, 0x0d6a0, 0x0ada2, 0x095b0, 0x14977,
+    0x04970, 0x0a4b0, 0x0b4b5, 0x06a50, 0x06d40, 0x1ab54, 0x02b60, 0x09570, 0x052f2, 0x04970,
+    0x06566, 0x0d4a0, 0x0ea50, 0x16a95, 0x05ad0, 0x02b60, 0x186e3, 0x092e0, 0x1c8d7, 0x0c950,
+    0x0d4a0, 0x1d8a6, 0x0b550, 0x056a0, 0x1a5b4, 0x025d0, 0x092d0, 0x0d2b2, 0x0a950, 0x0b557,
+    0x06ca0, 0x0b550, 0x15355, 0x04da0, 0x0a5b0, 0x14573, 0x052b0, 0x0a9a8, 0x0e950, 0x06aa0,
+    0x0aea6, 0x0ab50, 0x04b60, 0x0aae4, 0x0a570, 0x05260, 0x0f263, 0x0d950, 0x05b57, 0x056a0,
+    0x096d0, 0x04dd5, 0x04ad0, 0x0a4d0, 0x0d4d4, 0x0d250, 0x0d558, 0x0b540, 0x0b6a0, 0x195a6,
+    0x095b0, 0x049b0, 0x0a974, 0x0a4b0, 0x0b27a, 0x06a50, 0x06d40, 0x0af46, 0x0ab60, 0x09570,
+    0x04af5, 0x04970, 0x064b0, 0x074a3, 0x0ea50, 0x06b58, 0x05ac0, 0x0ab60, 0x096d5, 0x092e0,
+    0x0c960, 0x0d954, 0x0d4a0, 0x0da50, 0x07552, 0x056a0, 0x0abb7, 0x025d0, 0x092d0, 0x0cab5,
+    0x0a950, 0x0b4a0, 0x0baa4, 0x0ad50, 0x055d9, 0x04ba0, 0x0a5b0, 0x15176, 0x052b0, 0x0a930,
+    0x07954, 0x06aa0, 0x0ad50, 0x05b52, 0x04b60, 0x0a6e6, 0x0a4e0, 0x0d260, 0x0ea65, 0x0d530,
+    0x05aa0, 0x076a3, 0x096d0, 0x04afb, 0x04ad0, 0x0a4d0, 0x1d0b6, 0x0d250, 0x0d520, 0x0dd45,
+    0x0b5a0, 0x056d0, 0x055b2, 0x049b0, 0x0a577, 0x0a4b0, 0x0aa50, 0x1b255, 0x06d20, 0x0ada0,
+    0x14b63, 0x09370, 0x049f8, 0x04970, 0x064b0, 0x168a6, 0x0ea50, 0x06aa0, 0x1a6c4, 0x0aae0,
+    0x092e0, 0x0d2e3, 0x0c960, 0x0d557, 0x0d4a0, 0x0da50, 0x05d55, 0x056a0, 0x0a6d0, 0x055d4,
+    0x052d0, 0x0a9b8, 0x0a950, 0x0b4a0, 0x0b6a6, 0x0ad50, 0x055a0, 0x0aba4, 0x0a5b0, 0x052b0,
+    0x0b273, 0x06930, 0x07337, 0x06aa0, 0x0ad50, 0x14b55, 0x04b60, 0x0a570, 0x054e4, 0x0d160,
+    0x0e968, 0x0d520, 0x0daa0, 0x16aa6, 0x056d0, 0x04ae0, 0x0a9d4, 0x0a2d0, 0x0d150, 0x0f252,
+    0x0d520
+  ];
+
+  var MONTH_NAMES = ['\u6b63\u6708', '\u4e8c\u6708', '\u4e09\u6708', '\u56db\u6708', '\u4e94\u6708', '\u516d\u6708', '\u4e03\u6708', '\u516b\u6708', '\u4e5d\u6708', '\u5341\u6708', '\u5341\u4e00\u6708', '\u5341\u4e8c\u6708'];
+  var DAY_NAMES = [
+    '\u521d\u4e00', '\u521d\u4e8c', '\u521d\u4e09', '\u521d\u56db', '\u521d\u4e94', '\u521d\u516d', '\u521d\u4e03', '\u521d\u516b', '\u521d\u4e5d', '\u521d\u5341',
+    '\u5341\u4e00', '\u5341\u4e8c', '\u5341\u4e09', '\u5341\u56db', '\u5341\u4e94', '\u5341\u516d', '\u5341\u4e03', '\u5341\u516b', '\u5341\u4e5d', '\u4e8c\u5341',
+    '\u5eff\u4e00', '\u5eff\u4e8c', '\u5eff\u4e09', '\u5eff\u56db', '\u5eff\u4e94', '\u5eff\u516d', '\u5eff\u4e03', '\u5eff\u516b', '\u5eff\u4e5d', '\u4e09\u5341'
+  ];
+  var SOLAR_MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+  function isInteger(value) {
+    return typeof value === 'number' && isFinite(value) && Math.floor(value) === value;
+  }
+
+  function isGregorianLeapYear(year) {
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  }
+
+  function solarMonthDays(year, month) {
+    if (month === 2 && isGregorianLeapYear(year)) return 29;
+    return SOLAR_MONTH_DAYS[month - 1];
+  }
+
+  function leapMonth(year) {
+    return LUNAR_INFO[year - 1900] & 0xf;
+  }
+
+  function leapMonthDays(year) {
+    if (!leapMonth(year)) return 0;
+    return LUNAR_INFO[year - 1900] & 0x10000 ? 30 : 29;
+  }
+
+  function lunarMonthDays(year, month) {
+    return LUNAR_INFO[year - 1900] & (0x10000 >> month) ? 30 : 29;
+  }
+
+  function lunarYearDays(year) {
+    var total = 348;
+    var info = LUNAR_INFO[year - 1900];
+    for (var bit = 0x8000; bit >= 0x10; bit >>= 1) {
+      if (info & bit) total += 1;
+    }
+    return total + leapMonthDays(year);
+  }
+
+  function solarToLunar(year, month, day) {
+    if (!isInteger(year) || !isInteger(month) || !isInteger(day)) return null;
+    if (year < MIN_SOLAR_YEAR || year > MAX_SOLAR_YEAR) return null;
+    if (month < 1 || month > 12) return null;
+    if (day < 1 || day > solarMonthDays(year, month)) return null;
+
+    var utc = Date.UTC(year, month - 1, day);
+    if (utc < MIN_SOLAR_DAY || utc > MAX_SOLAR_DAY) return null;
+
+    var offset = Math.round((utc - MIN_SOLAR_DAY) / DAY_MS);
+    var lunarYear = 1900;
+    while (lunarYear <= MAX_SOLAR_YEAR) {
+      var daysInYear = lunarYearDays(lunarYear);
+      if (offset < daysInYear) break;
+      offset -= daysInYear;
+      lunarYear++;
+    }
+    if (lunarYear > MAX_SOLAR_YEAR) return null;
+
+    var leap = leapMonth(lunarYear);
+    for (var lunarMonth = 1; lunarMonth <= 12; lunarMonth++) {
+      var days = lunarMonthDays(lunarYear, lunarMonth);
+      if (offset < days) {
+        return { lunarYear: lunarYear, lunarMonth: lunarMonth, lunarDay: offset + 1, isLeapMonth: false };
+      }
+      offset -= days;
+      if (lunarMonth === leap) {
+        days = leapMonthDays(lunarYear);
+        if (offset < days) {
+          return { lunarYear: lunarYear, lunarMonth: lunarMonth, lunarDay: offset + 1, isLeapMonth: true };
+        }
+        offset -= days;
+      }
+    }
+    return null;
+  }
+
+  function lunarToSolar(lunarYear, lunarMonth, lunarDay, isLeapMonth) {
+    if (!isInteger(lunarYear) || !isInteger(lunarMonth) || !isInteger(lunarDay)) return null;
+    if (lunarYear < MIN_SOLAR_YEAR || lunarYear > MAX_SOLAR_YEAR) return null;
+    if (lunarMonth < 1 || lunarMonth > 12) return null;
+
+    var leap = leapMonth(lunarYear);
+    var leapFlag = isLeapMonth === true;
+    if (leapFlag && leap !== lunarMonth) return null;
+    var maxDay = leapFlag ? leapMonthDays(lunarYear) : lunarMonthDays(lunarYear, lunarMonth);
+    if (lunarDay < 1 || lunarDay > maxDay) return null;
+
+    var offset = 0;
+    var year;
+    for (year = MIN_SOLAR_YEAR; year < lunarYear; year++) offset += lunarYearDays(year);
+    for (var month = 1; month < lunarMonth; month++) {
+      offset += lunarMonthDays(lunarYear, month);
+      if (month === leap) offset += leapMonthDays(lunarYear);
+    }
+    if (leapFlag) offset += lunarMonthDays(lunarYear, lunarMonth);
+    offset += lunarDay - 1;
+
+    var utc = MIN_SOLAR_DAY + offset * DAY_MS;
+    if (utc > MAX_SOLAR_DAY) return null;
+    var date = new Date(utc);
+    return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+  }
+
+  function formatLunarMonthDay(lunar) {
+    if (!lunar || !isInteger(lunar.lunarMonth) || !isInteger(lunar.lunarDay)) return '';
+    if (lunar.lunarMonth < 1 || lunar.lunarMonth > 12) return '';
+    if (lunar.lunarDay < 1 || lunar.lunarDay > 30) return '';
+    return (lunar.isLeapMonth ? '\u95f0' : '') + MONTH_NAMES[lunar.lunarMonth - 1] + DAY_NAMES[lunar.lunarDay - 1];
+  }
+
+  function formatLunarDate(lunar) {
+    var monthDay = formatLunarMonthDay(lunar);
+    return monthDay ? '\u519c\u5386' + monthDay : '';
+  }
+
+  BS.lunar = {
+    solarToLunar: solarToLunar,
+    lunarToSolar: lunarToSolar,
+    formatLunarMonthDay: formatLunarMonthDay,
+    formatLunarDate: formatLunarDate
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+  var BEIJING_OFFSET = 8 * 60 * 60 * 1000;
+  var DAY_MS = 24 * 60 * 60 * 1000;
+
+  function pad(value, width) {
+    var text = String(value);
+    while (text.length < width) {
+      text = "0" + text;
+    }
+    return text;
+  }
+
+  function isLeapYear(year) {
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  }
+
+  function daysInMonth(year, month) {
+    if (month === 2) {
+      return isLeapYear(year) ? 29 : 28;
+    }
+    if (month === 4 || month === 6 || month === 9 || month === 11) {
+      return 30;
+    }
+    return 31;
+  }
+
+  function daysFromCivil(year, month, day) {
+    var adjustedYear = year - (month <= 2 ? 1 : 0);
+    var era = Math.floor(adjustedYear / 400);
+    var yearOfEra = adjustedYear - era * 400;
+    var shiftedMonth = month + (month > 2 ? -3 : 9);
+    var dayOfYear = Math.floor((153 * shiftedMonth + 2) / 5) + day - 1;
+    var dayOfEra = yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
+    return era * 146097 + dayOfEra - 719468;
+  }
+
+  function parseDate(value) {
+    var text = BS.util.trim(value);
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!match) {
+      return null;
+    }
+    var year = parseInt(match[1], 10);
+    var month = parseInt(match[2], 10);
+    var day = parseInt(match[3], 10);
+    if (year < 1 || year > 9999 || month < 1 || month > 12) {
+      return null;
+    }
+    if (day < 1 || day > daysInMonth(year, month)) {
+      return null;
+    }
+    return {
+      year: year,
+      month: month,
+      day: day,
+      serial: daysFromCivil(year, month, day),
+      text: pad(year, 4) + "-" + pad(month, 2) + "-" + pad(day, 2)
+    };
+  }
+
+  function beijingToday(now) {
+    var stamp = typeof now === "number" ? now : Date.now();
+    var shifted = new Date(stamp + BEIJING_OFFSET);
+    return {
+      year: shifted.getUTCFullYear(),
+      month: shifted.getUTCMonth() + 1,
+      day: shifted.getUTCDate()
+    };
+  }
+
+  function beijingTodaySerial(now) {
+    var today = beijingToday(now);
+    return daysFromCivil(today.year, today.month, today.day);
+  }
+
+  function daysSinceBirth(birthDate, now) {
+    var birth = parseDate(birthDate);
+    if (!birth) {
+      return null;
+    }
+    var difference = beijingTodaySerial(now) - birth.serial;
+    if (difference < 0) {
+      return null;
+    }
+    return difference + 1;
+  }
+
+  function formatDays(count) {
+    var text = String(count);
+    while (text.length < 3) {
+      text = "0" + text;
+    }
+    return text;
+  }
+
+  function weekdayForSerial(serial) {
+    return WEEKDAYS[((serial + 4) % 7 + 7) % 7];
+  }
+
+  function formatBeijingDate(now) {
+    var today = beijingToday(now);
+    return pad(today.year, 4) + "." + pad(today.month, 2) + "." + pad(today.day, 2);
+  }
+
+  function weekdayName(now) {
+    return weekdayForSerial(beijingTodaySerial(now));
+  }
+
+  function millisecondsUntilNextBeijingDay(now) {
+    var stamp = typeof now === "number" ? now : Date.now();
+    var shifted = stamp + BEIJING_OFFSET;
+    var nextShifted = Math.floor(shifted / DAY_MS + 1) * DAY_MS;
+    return nextShifted - BEIJING_OFFSET - stamp;
+  }
+
+  BS.date = {
+    pad: pad,
+    isLeapYear: isLeapYear,
+    daysInMonth: daysInMonth,
+    daysFromCivil: daysFromCivil,
+    parse: parseDate,
+    beijingToday: beijingToday,
+    beijingTodaySerial: beijingTodaySerial,
+    daysSinceBirth: daysSinceBirth,
+    formatDays: formatDays,
+    weekdayForSerial: weekdayForSerial,
+    formatBeijingDate: formatBeijingDate,
+    weekdayName: weekdayName,
+    millisecondsUntilNextBeijingDay: millisecondsUntilNextBeijingDay
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+
+(function (BS) {
+  "use strict";
+
+  var DB_NAME = "babyspace";
+  var DB_VERSION = 2;
+  var STORE_NAME = "state";
+  var WEATHER_STORE = "weather";
+  var KEY = "current";
+  var SCHEMA_VERSION = 1;
+  var DEFAULT_LIGHT_INK = "#0D3A31";
+  var DEFAULT_DARK_INK = "#F8F0DC";
+  var DEFAULT_LOCATION = {
+    id: "shanghai-minhang",
+    name: "闵行",
+    admin1: "上海",
+    admin2: "",
+    country: "中国",
+    displayName: "上海 · 闵行",
+    latitude: 31.11,
+    longitude: 121.38
+  };
+  function cloneLocation(value) {
+    return BS.util.extend({}, value);
+  }
+
+  function defaultProfile() {
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      name: "",
+      birthDate: "",
+      palette: "auto",
+      lightInk: DEFAULT_LIGHT_INK,
+      darkInk: DEFAULT_DARK_INK,
+      location: cloneLocation(DEFAULT_LOCATION),
+      photo: { kind: "art" },
+      updatedAt: null
+    };
+  }
+
+  function locationKey(location) {
+    if (!location) {
+      return "";
+    }
+    return String(location.latitude) + "," + String(location.longitude) + "|" + (location.displayName || location.name || "");
+  }
+
+  function normalizeLocation(value) {
+    if (!value || typeof value !== "object") {
+      return null;
+    }
+    var latitude = Number(value.latitude);
+    var longitude = Number(value.longitude);
+    if (!isFinite(latitude) || !isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      return null;
+    }
+    var name = BS.util.trim(value.name);
+    if (!name) {
+      return null;
+    }
+    var admin1 = BS.util.trim(value.admin1);
+    var admin2 = BS.util.trim(value.admin2);
+    var country = BS.util.trim(value.country);
+    var displayName = BS.util.trim(value.displayName);
+    if (!displayName) {
+      displayName = admin1 ? admin1 + " · " + name : name;
+    }
+    return {
+      id: BS.util.trim(value.id) || "geo-" + latitude + "-" + longitude,
+      name: name,
+      admin1: admin1,
+      admin2: admin2,
+      country: country,
+      displayName: displayName,
+      latitude: latitude,
+      longitude: longitude
+    };
+  }
+
+  function normalizePhoto(value) {
+    if (!value || typeof value !== "object" || value.kind !== "photo" ||
+      typeof value.dataUrl !== "string" || value.dataUrl.indexOf("data:image/jpeg;base64,") !== 0) {
+      return { kind: "art" };
+    }
+    var width = Number(value.width);
+    var height = Number(value.height);
+    return {
+      kind: "photo",
+      dataUrl: value.dataUrl,
+      width: isFinite(width) && width > 0 ? Math.round(width) : 0,
+      height: isFinite(height) && height > 0 ? Math.round(height) : 0
+    };
+  }
+
+  function normalize(raw) {
+    if (!raw || typeof raw !== "object" || raw.schemaVersion !== SCHEMA_VERSION) {
+      return null;
+    }
+    if (typeof raw.name !== "string" || typeof raw.birthDate !== "string") {
+      return null;
+    }
+    var name = BS.util.trim(raw.name);
+    var birth = BS.date.parse(raw.birthDate);
+    if (!name || !birth) {
+      return null;
+    }
+    var state = BS.util.extend({}, defaultProfile(), raw);
+    state.schemaVersion = SCHEMA_VERSION;
+    state.name = name;
+    state.birthDate = birth.text;
+    state.palette = raw.palette === "light" || raw.palette === "dark" ? raw.palette : "auto";
+    state.lightInk = BS.util.normalizeHex(raw.lightInk) || DEFAULT_LIGHT_INK;
+    state.darkInk = BS.util.normalizeHex(raw.darkInk) || DEFAULT_DARK_INK;
+    state.location = normalizeLocation(raw.location) || cloneLocation(DEFAULT_LOCATION);
+    state.photo = normalizePhoto(raw.photo);
+    state.updatedAt = typeof raw.updatedAt === "number" ? raw.updatedAt : null;
+    return state;
+  }
+
+  function normalizeWeatherCache(value) {
+    if (!value || typeof value !== "object") {
+      return null;
+    }
+    var temperature = value.temperatureC;
+    var humidity = value.humidity;
+    var code = value.code;
+    var latitude = value.latitude;
+    var longitude = value.longitude;
+    var fetchedAt = value.fetchedAt;
+    if (typeof value.locationKey !== "string" || !value.locationKey) {
+      return null;
+    }
+    if (typeof temperature !== "number" || !isFinite(temperature) || temperature < -100 || temperature > 100) {
+      return null;
+    }
+    if (typeof humidity !== "number" || !isFinite(humidity) || humidity < 0 || humidity > 100) {
+      return null;
+    }
+    if (typeof code !== "number" || !isFinite(code) || Math.floor(code) !== code || code < 0 || code > 99) {
+      return null;
+    }
+    if (typeof latitude !== "number" || typeof longitude !== "number" || !isFinite(latitude) || !isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      return null;
+    }
+    if (typeof fetchedAt !== "number" || !isFinite(fetchedAt) || fetchedAt <= 0) {
+      return null;
+    }
+    if (typeof value.condition !== "string" || !value.condition || typeof value.icon !== "string" || !value.icon) {
+      return null;
+    }
+    return {
+      locationKey: value.locationKey,
+      locationDisplayName: typeof value.locationDisplayName === "string" ? value.locationDisplayName : "",
+      latitude: latitude,
+      longitude: longitude,
+      temperatureC: temperature,
+      humidity: humidity,
+      code: code,
+      condition: value.condition,
+      icon: value.icon,
+      source: typeof value.source === "string" ? value.source : "Open-Meteo",
+      fetchedAt: fetchedAt
+    };
+  }
+
+  function openDatabase() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) {
+        reject(new Error("IndexedDB unavailable"));
+        return;
+      }
+      var request;
+      var settled = false;
+      try {
+        request = window.indexedDB.open(DB_NAME, DB_VERSION);
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      request.onupgradeneeded = function () {
+        var database = request.result;
+        if (!database.objectStoreNames.contains(STORE_NAME)) {
+          database.createObjectStore(STORE_NAME);
+        }
+        if (!database.objectStoreNames.contains(WEATHER_STORE)) {
+          database.createObjectStore(WEATHER_STORE);
+        }
+      };
+      request.onsuccess = function () {
+        if (settled) {
+          closeDatabase(request.result);
+          return;
+        }
+        settled = true;
+        resolve(request.result);
+      };
+      request.onerror = function () {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        reject(request.error || new Error("IndexedDB open failed"));
+      };
+    });
+  }
+
+  function closeDatabase(database) {
+    if (!database) {
+      return;
+    }
+    try {
+      database.close();
+    } catch (ignore) {
+      /* noop */
+    }
+  }
+
+  function readOnce(storeName) {
+    return openDatabase().then(function (database) {
+      return new Promise(function (resolve, reject) {
+        var transaction = null;
+        var result = null;
+        var settled = false;
+        function finish(error) {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          closeDatabase(database);
+          if (error) {
+            reject(error);
+          } else {
+            resolve(result === undefined ? null : result);
+          }
+        }
+        try {
+          transaction = database.transaction(storeName, "readonly");
+          var request = transaction.objectStore(storeName).get(KEY);
+          request.onsuccess = function () {
+            result = request.result;
+          };
+          request.onerror = function () {
+            finish(request.error || new Error("读取本机资料失败"));
+          };
+        } catch (error) {
+          finish(error);
+          return;
+        }
+        transaction.oncomplete = function () {
+          finish(null);
+        };
+        transaction.onerror = function () {
+          finish(transaction.error || new Error("读取本机资料失败"));
+        };
+        transaction.onabort = function () {
+          finish(transaction.error || new Error("读取本机资料失败"));
+        };
+      });
+    });
+  }
+
+  function writeOnce(storeName, record) {
+    return openDatabase().then(function (database) {
+      return new Promise(function (resolve, reject) {
+        var transaction = null;
+        var request = null;
+        var settled = false;
+        function finish(error) {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          closeDatabase(database);
+          if (error) {
+            reject(error);
+          } else {
+            resolve();
+          }
+        }
+        try {
+          transaction = database.transaction(storeName, "readwrite");
+          request = transaction.objectStore(storeName).put(record, KEY);
+        } catch (error) {
+          if (transaction) {
+            try {
+              transaction.abort();
+            } catch (ignore) {
+              /* noop */
+            }
+          }
+          finish(error);
+          return;
+        }
+        request.onerror = function () {
+          finish(request.error || new Error("保存本机资料失败"));
+        };
+        transaction.onerror = function () {
+          finish(transaction.error || request.error || new Error("保存本机资料失败"));
+        };
+        transaction.onabort = function () {
+          finish(transaction.error || request.error || new Error("保存本机资料失败"));
+        };
+        transaction.oncomplete = function () {
+          finish(null);
+        };
+      });
+    });
+  }
+
+  function deleteOnce(storeName) {
+    return openDatabase().then(function (database) {
+      return new Promise(function (resolve, reject) {
+        var transaction = null;
+        var request = null;
+        var settled = false;
+        function finish(error) {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          closeDatabase(database);
+          if (error) {
+            reject(error);
+          } else {
+            resolve();
+          }
+        }
+        try {
+          transaction = database.transaction(storeName, "readwrite");
+          request = transaction.objectStore(storeName).delete(KEY);
+        } catch (error) {
+          if (transaction) {
+            try {
+              transaction.abort();
+            } catch (ignore) {
+              /* noop */
+            }
+          }
+          finish(error);
+          return;
+        }
+        request.onerror = function () {
+          finish(request.error || new Error("清理本机缓存失败"));
+        };
+        transaction.onerror = function () {
+          finish(transaction.error || request.error || new Error("清理本机缓存失败"));
+        };
+        transaction.onabort = function () {
+          finish(transaction.error || request.error || new Error("清理本机缓存失败"));
+        };
+        transaction.oncomplete = function () {
+          finish(null);
+        };
+      });
+    });
+  }
+
+  function isTransient(error) {
+    var name = error && error.name;
+    return name === "UnknownError" || name === "InvalidStateError" || name === "AbortError" || name === "TransactionInactiveError";
+  }
+
+  function withRetry(operation) {
+    return operation().catch(function (error) {
+      if (!isTransient(error)) {
+        throw error;
+      }
+      return operation();
+    });
+  }
+
+  function readRaw() {
+    return withRetry(function () {
+      return readOnce(STORE_NAME);
+    });
+  }
+
+  function writeRaw(record) {
+    return withRetry(function () {
+      return writeOnce(STORE_NAME, record);
+    });
+  }
+
+  function snapshot(profile) {
+    var source = profile || {};
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      name: BS.util.trim(source.name),
+      birthDate: BS.util.trim(source.birthDate),
+      palette: source.palette === "light" || source.palette === "dark" ? source.palette : "auto",
+      lightInk: BS.util.normalizeHex(source.lightInk) || DEFAULT_LIGHT_INK,
+      darkInk: BS.util.normalizeHex(source.darkInk) || DEFAULT_DARK_INK,
+      location: normalizeLocation(source.location) || cloneLocation(DEFAULT_LOCATION),
+      photo: normalizePhoto(source.photo),
+      updatedAt: typeof source.updatedAt === "number" ? source.updatedAt : Date.now()
+    };
+  }
+
+  BS.store = {
+    DB_NAME: DB_NAME,
+    DB_VERSION: DB_VERSION,
+    SCHEMA_VERSION: SCHEMA_VERSION,
+    DEFAULT_LIGHT_INK: DEFAULT_LIGHT_INK,
+    DEFAULT_DARK_INK: DEFAULT_DARK_INK,
+    DEFAULT_LOCATION: DEFAULT_LOCATION,
+    defaultProfile: defaultProfile,
+    normalizeLocation: normalizeLocation,
+    normalizePhoto: normalizePhoto,
+    locationKey: locationKey,
+    normalize: normalize,
+    snapshot: snapshot,
+    load: function () {
+      return readRaw().then(function (raw) {
+        return raw ? normalize(raw) : null;
+      });
+    },
+    save: function (profile) {
+      var record = snapshot(profile);
+      return writeRaw(record).then(function () {
+        return record;
+      });
+    },
+    loadWeather: function () {
+      return withRetry(function () {
+        return readOnce(WEATHER_STORE);
+      }).then(function (raw) {
+        return normalizeWeatherCache(raw);
+      });
+    },
+    saveWeather: function (cache) {
+      var record = normalizeWeatherCache(cache);
+      if (!record) {
+        return Promise.reject(new Error("无效的天气缓存"));
+      }
+      return withRetry(function () {
+        return writeOnce(WEATHER_STORE, record);
+      }).then(function () {
+        return record;
+      });
+    },
+    clearWeather: function () {
+      return withRetry(function () {
+        return deleteOnce(WEATHER_STORE);
+      });
+    }
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var MAX_SIDE = 2048;
+  var JPEG_QUALITY = 0.86;
+  var READ_ERROR = "无法读取这张照片，请换一张 JPG 或 PNG 图片。";
+  var TYPE_ERROR = "请选择 JPG 或 PNG 格式的照片。";
+  var PROCESS_ERROR = "这张照片处理失败，请换一张再试。";
+  var EMPTY_ERROR = "没有选中照片，请再试一次。";
+
+  function readUint16(bytes, offset, littleEndian) {
+    if (littleEndian) {
+      return bytes[offset] + bytes[offset + 1] * 256;
+    }
+    return bytes[offset] * 256 + bytes[offset + 1];
+  }
+
+  function readUint32(bytes, offset, littleEndian) {
+    if (littleEndian) {
+      return bytes[offset] + bytes[offset + 1] * 256 + bytes[offset + 2] * 65536 + bytes[offset + 3] * 16777216;
+    }
+    return bytes[offset] * 16777216 + bytes[offset + 1] * 65536 + bytes[offset + 2] * 256 + bytes[offset + 3];
+  }
+
+  function isSofMarker(marker) {
+    return marker === 0xC0 || marker === 0xC1 || marker === 0xC2 || marker === 0xC3 ||
+      marker === 0xC5 || marker === 0xC6 || marker === 0xC7 ||
+      marker === 0xC9 || marker === 0xCA || marker === 0xCB ||
+      marker === 0xCD || marker === 0xCE || marker === 0xCF;
+  }
+
+  function parseExifOrientation(bytes, start, end) {
+    if (end - start < 8) {
+      return 0;
+    }
+    var littleEndian;
+    if (bytes[start] === 0x49 && bytes[start + 1] === 0x49) {
+      littleEndian = true;
+    } else if (bytes[start] === 0x4D && bytes[start + 1] === 0x4D) {
+      littleEndian = false;
+    } else {
+      return 0;
+    }
+    if (readUint16(bytes, start + 2, littleEndian) !== 0x002A) {
+      return 0;
+    }
+    var ifdOffset = readUint32(bytes, start + 4, littleEndian);
+    var ifd = start + ifdOffset;
+    if (ifd < start || ifd + 2 > end) {
+      return 0;
+    }
+    var count = readUint16(bytes, ifd, littleEndian);
+    if (count > 512) {
+      return 0;
+    }
+    var index;
+    for (index = 0; index < count; index += 1) {
+      var entry = ifd + 2 + index * 12;
+      if (entry + 12 > end) {
+        break;
+      }
+      if (readUint16(bytes, entry, littleEndian) === 0x0112) {
+        var type = readUint16(bytes, entry + 2, littleEndian);
+        var valueCount = readUint32(bytes, entry + 4, littleEndian);
+        if (type === 3 && valueCount >= 1) {
+          var value = readUint16(bytes, entry + 8, littleEndian);
+          return value >= 1 && value <= 8 ? value : 0;
+        }
+        return 0;
+      }
+    }
+    return 0;
+  }
+
+  function parseJpegStructure(bytes) {
+    var length = bytes.length;
+    if (length < 4 || bytes[0] !== 0xFF || bytes[1] !== 0xD8) {
+      return null;
+    }
+    var result = { orientation: 1, width: 0, height: 0, strip: [] };
+    var pos = 2;
+    while (pos < length) {
+      if (bytes[pos] !== 0xFF) {
+        break;
+      }
+      var markerStart = pos;
+      while (pos < length && bytes[pos] === 0xFF) {
+        pos += 1;
+      }
+      if (pos >= length) {
+        break;
+      }
+      var marker = bytes[pos];
+      pos += 1;
+      if (marker === 0xD8 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+        continue;
+      }
+      if (marker === 0xD9 || marker === 0xDA) {
+        break;
+      }
+      if (pos + 2 > length) {
+        break;
+      }
+      var segmentLength = readUint16(bytes, pos, false);
+      if (segmentLength < 2 || pos + segmentLength > length) {
+        break;
+      }
+      var dataStart = pos + 2;
+      var dataEnd = pos + segmentLength;
+      if (marker === 0xE1 && dataEnd - dataStart >= 6 &&
+        bytes[dataStart] === 0x45 && bytes[dataStart + 1] === 0x78 &&
+        bytes[dataStart + 2] === 0x69 && bytes[dataStart + 3] === 0x66 &&
+        bytes[dataStart + 4] === 0x00 && bytes[dataStart + 5] === 0x00) {
+        var orientation = parseExifOrientation(bytes, dataStart + 6, dataEnd);
+        if (orientation) {
+          result.orientation = orientation;
+        }
+        result.strip.push([markerStart, dataEnd]);
+      } else if (isSofMarker(marker) && dataEnd - dataStart >= 5) {
+        result.height = readUint16(bytes, dataStart + 1, false);
+        result.width = readUint16(bytes, dataStart + 3, false);
+      }
+      pos = dataEnd;
+    }
+    return result;
+  }
+
+  function stripRanges(bytes, ranges) {
+    if (!ranges || !ranges.length) {
+      return bytes;
+    }
+    var total = bytes.length;
+    var index;
+    for (index = 0; index < ranges.length; index += 1) {
+      total -= ranges[index][1] - ranges[index][0];
+    }
+    var output = new Uint8Array(total);
+    var cursor = 0;
+    var writeOffset = 0;
+    for (index = 0; index < ranges.length; index += 1) {
+      var rangeStart = ranges[index][0];
+      var rangeEnd = ranges[index][1];
+      if (rangeStart > cursor) {
+        output.set(bytes.subarray(cursor, rangeStart), writeOffset);
+        writeOffset += rangeStart - cursor;
+      }
+      cursor = rangeEnd;
+    }
+    if (cursor < bytes.length) {
+      output.set(bytes.subarray(cursor), writeOffset);
+    }
+    return output;
+  }
+
+  function readFileBytes(file) {
+    return new Promise(function (resolve, reject) {
+      var reader;
+      try {
+        reader = new FileReader();
+      } catch (error) {
+        reject(new Error(READ_ERROR));
+        return;
+      }
+      reader.onload = function () {
+        resolve(new Uint8Array(reader.result));
+      };
+      reader.onerror = function () {
+        reject(new Error(READ_ERROR));
+      };
+      reader.onabort = function () {
+        reject(new Error(READ_ERROR));
+      };
+      try {
+        reader.readAsArrayBuffer(file);
+      } catch (error) {
+        reject(new Error(READ_ERROR));
+      }
+    });
+  }
+
+  function loadImage(blob) {
+    return new Promise(function (resolve, reject) {
+      var url;
+      try {
+        url = URL.createObjectURL(blob);
+      } catch (error) {
+        reject(new Error(READ_ERROR));
+        return;
+      }
+      var image = new Image();
+      var settled = false;
+      function release() {
+        image.onload = null;
+        image.onerror = null;
+        try {
+          URL.revokeObjectURL(url);
+        } catch (ignore) {
+          /* noop */
+        }
+      }
+      image.onload = function () {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        release();
+        if (!image.naturalWidth || !image.naturalHeight) {
+          reject(new Error(READ_ERROR));
+          return;
+        }
+        resolve(image);
+      };
+      image.onerror = function () {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        release();
+        reject(new Error(READ_ERROR));
+      };
+      image.src = url;
+    });
+  }
+
+  function orientationMatrix(orientation, width, height) {
+    if (orientation === 2) {
+      return [-1, 0, 0, 1, width, 0];
+    }
+    if (orientation === 3) {
+      return [-1, 0, 0, -1, width, height];
+    }
+    if (orientation === 4) {
+      return [1, 0, 0, -1, 0, height];
+    }
+    if (orientation === 5) {
+      return [0, 1, 1, 0, 0, 0];
+    }
+    if (orientation === 6) {
+      return [0, 1, -1, 0, height, 0];
+    }
+    if (orientation === 7) {
+      return [0, -1, -1, 0, height, width];
+    }
+    if (orientation === 8) {
+      return [0, -1, 1, 0, 0, width];
+    }
+    return [1, 0, 0, 1, 0, 0];
+  }
+
+  function orientToJpeg(image, orientation) {
+    var width = image.naturalWidth;
+    var height = image.naturalHeight;
+    var swapped = orientation >= 5;
+    var orientedWidth = swapped ? height : width;
+    var orientedHeight = swapped ? width : height;
+    var scale = Math.min(1, MAX_SIDE / Math.max(orientedWidth, orientedHeight));
+    var targetWidth = Math.max(1, Math.round(orientedWidth * scale));
+    var targetHeight = Math.max(1, Math.round(orientedHeight * scale));
+    var canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    var context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error(PROCESS_ERROR);
+    }
+    try {
+      context.imageSmoothingEnabled = true;
+      if ("imageSmoothingQuality" in context) {
+        context.imageSmoothingQuality = "high";
+      }
+    } catch (ignore) {
+      /* optional quality hint */
+    }
+    var scaleX = targetWidth / orientedWidth;
+    var scaleY = targetHeight / orientedHeight;
+    var matrix = orientationMatrix(orientation, width, height);
+    context.save();
+    context.scale(scaleX, scaleY);
+    context.transform(matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]);
+    context.drawImage(image, 0, 0);
+    context.restore();
+    var dataUrl;
+    try {
+      dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+    } catch (error) {
+      throw new Error(PROCESS_ERROR);
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    if (!dataUrl || dataUrl.indexOf("data:image/jpeg;base64,") !== 0) {
+      throw new Error(PROCESS_ERROR);
+    }
+    return {
+      kind: "photo",
+      dataUrl: dataUrl,
+      width: targetWidth,
+      height: targetHeight,
+      orientation: orientation
+    };
+  }
+
+  function processFile(file) {
+    return Promise.resolve()
+      .then(function () {
+        if (!file) {
+          throw new Error(EMPTY_ERROR);
+        }
+        if (file.type && file.type.indexOf("image/") !== 0) {
+          throw new Error(TYPE_ERROR);
+        }
+        return readFileBytes(file);
+      })
+      .then(function (bytes) {
+        if (!bytes || !bytes.length) {
+          throw new Error(READ_ERROR);
+        }
+        var jpeg = parseJpegStructure(bytes);
+        var orientation = jpeg ? jpeg.orientation : 1;
+        var decodedBytes = jpeg && jpeg.strip.length ? stripRanges(bytes, jpeg.strip) : bytes;
+        var mime = bytes[0] === 0xFF && bytes[1] === 0xD8 ? "image/jpeg" : (file.type || "image/jpeg");
+        var blob;
+        try {
+          blob = new Blob([decodedBytes], { type: mime });
+        } catch (error) {
+          throw new Error(READ_ERROR);
+        }
+        return loadImage(blob).then(function (image) {
+          return orientToJpeg(image, orientation);
+        });
+      })
+      .catch(function (error) {
+        if (error && error.message && /[\u4e00-\u9fff]/.test(error.message)) {
+          throw error;
+        }
+        throw new Error(READ_ERROR);
+      });
+  }
+
+  BS.photo = {
+    MAX_SIDE: MAX_SIDE,
+    processFile: processFile
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var HOUR_MS = 60 * 60 * 1000;
+  var DAY_MS = 24 * HOUR_MS;
+  var BEIJING_OFFSET = 8 * HOUR_MS;
+  var LIGHT_BASE = "#fbf4e6";
+  var DARK_BASE = "#0a1a1d";
+  var DEFAULT_LIGHT_INK = "#0D3A31";
+  var DEFAULT_DARK_INK = "#F8F0DC";
+  var LIGHT_INKS = { ink: "#0d3a31", ink2: "#285247", soft: "#446459", icon: "#355d69" };
+  var DARK_INKS = { ink: "#f8f0dc", ink2: "#e9e1cd", soft: "#cfcebc", icon: "#d3d8ca" };
+
+  function hexToRgb(value) {
+    var hex = BS.util.normalizeHex(value) || DEFAULT_LIGHT_INK;
+    return [
+      parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16),
+      parseInt(hex.slice(5, 7), 16)
+    ];
+  }
+
+  function toHex(value) {
+    var text = Math.max(0, Math.min(255, Math.round(value))).toString(16);
+    return text.length < 2 ? "0" + text : text;
+  }
+
+  function mixInk(primary, base, weight) {
+    var a = hexToRgb(primary);
+    var b = hexToRgb(base);
+    return "#" + toHex(a[0] * weight + b[0] * (1 - weight)) +
+      toHex(a[1] * weight + b[1] * (1 - weight)) +
+      toHex(a[2] * weight + b[2] * (1 - weight));
+  }
+
+  function inkSetFor(dark, lightInk, darkInk) {
+    if (dark) {
+      var darkPrimary = BS.util.normalizeHex(darkInk) || DEFAULT_DARK_INK;
+      if (darkPrimary === DEFAULT_DARK_INK) {
+        return DARK_INKS;
+      }
+      return {
+        ink: darkPrimary.toLowerCase(),
+        ink2: mixInk(darkPrimary, DARK_BASE, 0.92),
+        soft: mixInk(darkPrimary, DARK_BASE, 0.80),
+        icon: mixInk(darkPrimary, DARK_BASE, 0.86)
+      };
+    }
+    var lightPrimary = BS.util.normalizeHex(lightInk) || DEFAULT_LIGHT_INK;
+    if (lightPrimary === DEFAULT_LIGHT_INK) {
+      return LIGHT_INKS;
+    }
+    return {
+      ink: lightPrimary.toLowerCase(),
+      ink2: mixInk(lightPrimary, LIGHT_BASE, 0.86),
+      soft: mixInk(lightPrimary, LIGHT_BASE, 0.74),
+      icon: mixInk(lightPrimary, LIGHT_BASE, 0.70)
+    };
+  }
+
+  function linearize(channel) {
+    var value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+  }
+
+  function analyzeImage(image) {
+    if (!image || !image.naturalWidth || !image.naturalHeight) {
+      return null;
+    }
+    var naturalWidth = image.naturalWidth;
+    var naturalHeight = image.naturalHeight;
+    var aspect = 1024 / 768;
+    var sourceX = 0;
+    var sourceY = 0;
+    var sourceWidth = naturalWidth;
+    var sourceHeight = naturalHeight;
+    if (naturalWidth / naturalHeight > aspect) {
+      sourceWidth = naturalHeight * aspect;
+      sourceX = (naturalWidth - sourceWidth) / 2;
+    } else {
+      sourceHeight = naturalWidth / aspect;
+      sourceY = (naturalHeight - sourceHeight) / 2;
+    }
+    var canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 48;
+    var context = canvas.getContext("2d");
+    if (!context) {
+      return null;
+    }
+    var pixels;
+    try {
+      context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, 64, 48);
+      pixels = context.getImageData(0, 0, 64, 48).data;
+    } catch (error) {
+      return null;
+    }
+    var topValues = [];
+    var bottomValues = [];
+    var x;
+    var y;
+    for (y = 0; y < 48; y += 1) {
+      for (x = 0; x < 64; x += 1) {
+        var offset = (y * 64 + x) * 4;
+        var luminance = 0.2126 * linearize(pixels[offset]) +
+          0.7152 * linearize(pixels[offset + 1]) +
+          0.0722 * linearize(pixels[offset + 2]);
+        var nx = x / 63;
+        var ny = y / 47;
+        if (nx < 0.8 && ny < 0.76) {
+          topValues.push(luminance);
+        }
+        if (nx > 0.03 && nx < 0.98 && ny > 0.82) {
+          bottomValues.push(luminance);
+        }
+      }
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+    if (!topValues.length || !bottomValues.length) {
+      return null;
+    }
+    var topSum = 0;
+    var bottomSum = 0;
+    var index;
+    for (index = 0; index < topValues.length; index += 1) {
+      topSum += topValues[index];
+    }
+    for (index = 0; index < bottomValues.length; index += 1) {
+      bottomSum += bottomValues[index];
+    }
+    var topMean = topSum / topValues.length;
+    var bottomMean = bottomSum / bottomValues.length;
+    var score = topMean * 0.72 + bottomMean * 0.28;
+    topValues.sort(function (a, b) {
+      return a - b;
+    });
+    var spread = topValues[Math.floor((topValues.length - 1) * 0.9)] -
+      topValues[Math.floor((topValues.length - 1) * 0.1)];
+    return {
+      score: score,
+      topMean: topMean,
+      bottomMean: bottomMean,
+      spread: spread,
+      dark: score < 0.48,
+      hard: spread > 0.55
+    };
+  }
+
+  function beijingTimeOfDay(now) {
+    var shifted = new Date((typeof now === "number" ? now : Date.now()) + BEIJING_OFFSET);
+    return shifted.getUTCHours() * HOUR_MS +
+      shifted.getUTCMinutes() * 60000 +
+      shifted.getUTCSeconds() * 1000 +
+      shifted.getUTCMilliseconds();
+  }
+
+  function isNight(now) {
+    var time = beijingTimeOfDay(now);
+    return time >= 22 * HOUR_MS || time < 7 * HOUR_MS;
+  }
+
+  function millisecondsUntilNightChange(now) {
+    var stamp = typeof now === "number" ? now : Date.now();
+    var time = beijingTimeOfDay(stamp);
+    if (time < 7 * HOUR_MS) {
+      return 7 * HOUR_MS - time;
+    }
+    if (time < 22 * HOUR_MS) {
+      return 22 * HOUR_MS - time;
+    }
+    return DAY_MS - time + 7 * HOUR_MS;
+  }
+
+  function millisecondsUntilNextBoundary(now) {
+    var stamp = typeof now === "number" ? now : Date.now();
+    return Math.min(BS.date.millisecondsUntilNextBeijingDay(stamp), millisecondsUntilNightChange(stamp));
+  }
+
+  BS.tone = {
+    DEFAULT_LIGHT_INK: DEFAULT_LIGHT_INK,
+    DEFAULT_DARK_INK: DEFAULT_DARK_INK,
+    inkSetFor: inkSetFor,
+    analyzeImage: analyzeImage,
+    isNight: isNight,
+    millisecondsUntilNightChange: millisecondsUntilNightChange,
+    millisecondsUntilNextBoundary: millisecondsUntilNextBoundary
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var ENDPOINT = "https://api.open-meteo.com/v1/forecast";
+  var ATTRIBUTION_URL = "https://open-meteo.com/";
+  var REQUEST_TIMEOUT = 8000;
+  var WMO = {
+    "0": "晴",
+    "1": "晴间多云",
+    "2": "多云",
+    "3": "阴",
+    "45": "雾",
+    "48": "雾凇",
+    "51": "毛毛雨",
+    "53": "毛毛雨",
+    "55": "浓毛毛雨",
+    "56": "冻毛毛雨",
+    "57": "强冻毛毛雨",
+    "61": "小雨",
+    "63": "中雨",
+    "65": "大雨",
+    "66": "冻雨",
+    "67": "强冻雨",
+    "71": "小雪",
+    "73": "中雪",
+    "75": "大雪",
+    "77": "雪粒",
+    "80": "阵雨",
+    "81": "强阵雨",
+    "82": "暴雨",
+    "85": "阵雪",
+    "86": "强阵雪",
+    "95": "雷暴",
+    "96": "雷暴伴小冰雹",
+    "97": "强雷暴",
+    "99": "强雷暴伴大冰雹"
+  };
+  var ICONS = {
+    "0": "sun",
+    "1": "partly",
+    "2": "partly",
+    "3": "overcast",
+    "45": "fog",
+    "48": "fog",
+    "51": "rain",
+    "53": "rain",
+    "55": "rain",
+    "56": "rain",
+    "57": "rain",
+    "61": "rain",
+    "63": "rain",
+    "65": "rain",
+    "66": "rain",
+    "67": "rain",
+    "71": "snow",
+    "73": "snow",
+    "75": "snow",
+    "77": "snow",
+    "80": "rain",
+    "81": "rain",
+    "82": "rain",
+    "85": "snow",
+    "86": "snow",
+    "95": "storm",
+    "96": "storm",
+    "97": "storm",
+    "99": "storm"
+  };
+
+  function conditionFor(code) {
+    return WMO[String(code)] || "未知天气";
+  }
+
+  function iconFor(code) {
+    return ICONS[String(code)] || "cloud";
+  }
+
+  function buildUrl(location) {
+    return ENDPOINT +
+      "?latitude=" + encodeURIComponent(String(location.latitude)) +
+      "&longitude=" + encodeURIComponent(String(location.longitude)) +
+      "&current=temperature_2m,relative_humidity_2m,weather_code" +
+      "&timezone=Asia%2FShanghai" +
+      "&_=" + Date.now();
+  }
+
+  function parseResponse(data, location) {
+    if (!data || typeof data !== "object" || !data.current || typeof data.current !== "object") {
+      return null;
+    }
+    var current = data.current;
+    var temperature = current.temperature_2m;
+    var humidity = current.relative_humidity_2m;
+    var code = current.weather_code;
+    if (typeof temperature !== "number" || !isFinite(temperature) || temperature < -100 || temperature > 100) {
+      return null;
+    }
+    if (typeof humidity !== "number" || !isFinite(humidity) || humidity < 0 || humidity > 100) {
+      return null;
+    }
+    if (typeof code !== "number" || !isFinite(code) || Math.floor(code) !== code || code < 0 || code > 99) {
+      return null;
+    }
+    if (data.current_units && typeof data.current_units === "object") {
+      var units = data.current_units;
+      if (Object.prototype.hasOwnProperty.call(units, "temperature_2m") && units.temperature_2m !== "°C") {
+        return null;
+      }
+      if (Object.prototype.hasOwnProperty.call(units, "relative_humidity_2m") && units.relative_humidity_2m !== "%") {
+        return null;
+      }
+    }
+    return {
+      locationKey: BS.store.locationKey(location),
+      locationDisplayName: location.displayName || (location.admin1 ? location.admin1 + " · " + location.name : location.name),
+      latitude: Number(location.latitude),
+      longitude: Number(location.longitude),
+      temperatureC: temperature,
+      humidity: humidity,
+      code: code,
+      condition: conditionFor(code),
+      icon: iconFor(code),
+      source: "Open-Meteo",
+      fetchedAt: Date.now()
+    };
+  }
+
+  function fetchCurrentWeather(location) {
+    return new Promise(function (resolve, reject) {
+      if (!location || !isFinite(Number(location.latitude)) || !isFinite(Number(location.longitude))) {
+        reject(new Error("无效的天气地点"));
+        return;
+      }
+      var request;
+      var settled = false;
+      function fail() {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        reject(new Error("天气暂时不可用"));
+      }
+      try {
+        request = new XMLHttpRequest();
+      } catch (error) {
+        fail();
+        return;
+      }
+      try {
+        request.open("GET", buildUrl(location), true);
+        request.timeout = REQUEST_TIMEOUT;
+        request.withCredentials = false;
+      } catch (error) {
+        fail();
+        return;
+      }
+      request.onload = function () {
+        if (settled) {
+          return;
+        }
+        if (request.status < 200 || request.status >= 300) {
+          fail();
+          return;
+        }
+        var data;
+        try {
+          data = JSON.parse(request.responseText);
+        } catch (error) {
+          fail();
+          return;
+        }
+        var parsed = parseResponse(data, location);
+        if (!parsed) {
+          fail();
+          return;
+        }
+        settled = true;
+        resolve(parsed);
+      };
+      request.onerror = fail;
+      request.ontimeout = fail;
+      request.onabort = fail;
+      try {
+        request.send();
+      } catch (error) {
+        fail();
+      }
+    });
+  }
+
+  BS.weatherProvider = {
+    ENDPOINT: ENDPOINT,
+    ATTRIBUTION_URL: ATTRIBUTION_URL,
+    conditionFor: conditionFor,
+    iconFor: iconFor,
+    parseResponse: parseResponse,
+    fetchCurrentWeather: fetchCurrentWeather
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var REFRESH_MS = 30 * 60 * 1000;
+  var handlers = null;
+  var elements = {};
+  var active = false;
+  var cache = null;
+  var stale = false;
+  var inFlight = false;
+  var loading = false;
+  var activeKey = "";
+  var refreshTimer = null;
+  var requestSeq = 0;
+
+  function cacheElements() {
+    elements.block = BS.util.byId("weatherBlock");
+    elements.empty = BS.util.byId("weatherEmpty");
+    elements.iconUse = BS.util.byId("weatherIconUse");
+    elements.temp = BS.util.byId("weatherTemp");
+    elements.cond = BS.util.byId("weatherCond");
+    elements.stale = BS.util.byId("weatherStale");
+    elements.humidity = BS.util.byId("weatherHumidity");
+    elements.location = BS.util.byId("weatherLocation");
+    elements.source = BS.util.byId("weatherSource");
+    elements.emptyText = BS.util.byId("weatherEmptyText");
+    elements.emptyLocation = BS.util.byId("weatherEmptyLocation");
+    elements.emptyDot = BS.util.byId("weatherEmptyDot");
+  }
+
+  function isReady() {
+    return Boolean(handlers && handlers.isProfileReady());
+  }
+
+  function clearTimer() {
+    if (refreshTimer !== null) {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+  }
+
+  function schedule() {
+    clearTimer();
+    if (!active || !isReady() || document.hidden) {
+      return;
+    }
+    refreshTimer = window.setTimeout(function () {
+      refreshTimer = null;
+      if (document.hidden) {
+        return;
+      }
+      refresh();
+    }, REFRESH_MS);
+  }
+
+  function formatTemperature(value) {
+    var rounded = Math.round(value);
+    if (Math.abs(value - rounded) < 0.05) {
+      return String(rounded);
+    }
+    return (Math.round(value * 10) / 10).toFixed(1);
+  }
+
+  function setIcon(name) {
+    var reference = "#icon-" + (name || "cloud");
+    elements.iconUse.setAttribute("href", reference);
+    try {
+      elements.iconUse.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", reference);
+    } catch (ignore) {
+      /* href is sufficient on modern engines */
+    }
+  }
+
+  function render() {
+    if (!isReady()) {
+      elements.block.hidden = true;
+      elements.empty.hidden = true;
+      return;
+    }
+    var state = handlers.getState();
+    var key = BS.store.locationKey(state.location);
+    var usable = cache && cache.locationKey === key ? cache : null;
+    if (usable) {
+      elements.block.hidden = false;
+      elements.empty.hidden = true;
+      elements.emptyText.textContent = "";
+      elements.emptyLocation.textContent = "";
+      elements.emptyDot.hidden = true;
+      elements.temp.textContent = formatTemperature(usable.temperatureC) + "°C";
+      elements.cond.textContent = usable.condition;
+      elements.stale.hidden = !stale;
+      elements.humidity.textContent = "湿度 " + Math.round(usable.humidity) + "%";
+      elements.location.textContent = usable.locationDisplayName || state.location.displayName || "";
+      setIcon(usable.icon);
+      return;
+    }
+    elements.block.hidden = true;
+    elements.temp.textContent = "";
+    elements.cond.textContent = "";
+    elements.stale.hidden = true;
+    elements.humidity.textContent = "";
+    elements.location.textContent = "";
+    setIcon("cloud");
+    elements.empty.hidden = false;
+    elements.emptyText.textContent = loading || inFlight ? "正在获取天气…" : "天气暂时不可用";
+    elements.emptyLocation.textContent = state.location.displayName || state.location.name || "";
+    elements.emptyDot.hidden = !elements.emptyLocation.textContent;
+  }
+
+  function loadCacheFor(key) {
+    loading = true;
+    render();
+    return BS.store.loadWeather().then(function (saved) {
+      if (!active || !isReady() || BS.store.locationKey(handlers.getState().location) !== key) {
+        return;
+      }
+      if (saved && saved.locationKey === key) {
+        cache = saved;
+      } else {
+        cache = null;
+      }
+      stale = false;
+      loading = false;
+      render();
+    }, function () {
+      if (!active || !isReady() || BS.store.locationKey(handlers.getState().location) !== key) {
+        return;
+      }
+      cache = null;
+      loading = false;
+      render();
+    });
+  }
+
+  function refresh() {
+    if (!active || !isReady() || document.hidden || inFlight) {
+      return;
+    }
+    var state = handlers.getState();
+    var location = state.location;
+    var key = BS.store.locationKey(location);
+    var requestId = requestSeq + 1;
+    requestSeq = requestId;
+    inFlight = true;
+    if (!cache) {
+      loading = true;
+    }
+    render();
+    BS.weatherProvider.fetchCurrentWeather(location).then(function (result) {
+      if (requestId !== requestSeq || !active || !isReady()) {
+        return;
+      }
+      inFlight = false;
+      loading = false;
+      if (BS.store.locationKey(handlers.getState().location) !== key) {
+        return;
+      }
+      cache = result;
+      stale = false;
+      render();
+      try {
+        var saved = handlers.saveCache(result);
+        if (saved && typeof saved.then === "function") {
+          saved.then(null, function () {
+            /* cache persistence is best effort; the screen already shows fresh data */
+          });
+        }
+      } catch (ignore) {
+        /* noop */
+      }
+      schedule();
+    }, function () {
+      if (requestId !== requestSeq || !active || !isReady()) {
+        return;
+      }
+      inFlight = false;
+      loading = false;
+      if (BS.store.locationKey(handlers.getState().location) !== key) {
+        return;
+      }
+      if (cache && cache.locationKey === key) {
+        stale = true;
+      } else {
+        cache = null;
+      }
+      render();
+      schedule();
+    });
+  }
+
+  function resume(forceRefresh) {
+    if (!isReady()) {
+      reset();
+      return;
+    }
+    var force = Boolean(forceRefresh);
+    var state = handlers.getState();
+    var key = BS.store.locationKey(state.location);
+    var wasInactive = !active || !activeKey;
+    var locationChanged = Boolean(activeKey) && activeKey !== key;
+    active = true;
+    activeKey = key;
+    if (wasInactive || locationChanged || force) {
+      requestSeq += 1;
+      cache = null;
+      stale = false;
+      inFlight = false;
+      loading = true;
+      render();
+      schedule();
+      var cleanup = locationChanged || force
+        ? BS.store.clearWeather().then(function () {
+            return null;
+          }, function () {
+            return null;
+          })
+        : Promise.resolve(null);
+      cleanup.then(function () {
+        if (!active || !isReady() || BS.store.locationKey(handlers.getState().location) !== key) {
+          return;
+        }
+        if (force) {
+          render();
+          refresh();
+          return;
+        }
+        loadCacheFor(key).then(function () {
+          if (!active || !isReady() || BS.store.locationKey(handlers.getState().location) !== key) {
+            return;
+          }
+          schedule();
+          refresh();
+        });
+      });
+      return;
+    }
+    render();
+    schedule();
+    if (!cache) {
+      refresh();
+    }
+  }
+
+  function reset() {
+    active = false;
+    activeKey = "";
+    cache = null;
+    stale = false;
+    loading = false;
+    inFlight = false;
+    requestSeq += 1;
+    clearTimer();
+    render();
+  }
+
+  function init(options) {
+    handlers = options;
+    cacheElements();
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        clearTimer();
+        return;
+      }
+      if (!active || !isReady()) {
+        return;
+      }
+      render();
+      schedule();
+      refresh();
+    }, false);
+    window.addEventListener("online", function () {
+      if (!active || !isReady()) {
+        return;
+      }
+      schedule();
+      refresh();
+    }, false);
+    window.addEventListener("pageshow", function (event) {
+      if (!event || !event.persisted || !active || !isReady()) {
+        return;
+      }
+      render();
+      schedule();
+      refresh();
+    }, false);
+  }
+
+  BS.weather = {
+    init: init,
+    resume: resume,
+    refresh: refresh,
+    reset: reset
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var ENDPOINT = "https://nominatim.openstreetmap.org/search";
+  var ATTRIBUTION_URL = "https://www.openstreetmap.org/copyright";
+  var TIMEOUT = 8000;
+
+  function failure(code, message) {
+    var error = new Error(message);
+    error.code = code;
+    return error;
+  }
+
+  function buildSearchUrl(query) {
+    return ENDPOINT +
+      "?format=jsonv2" +
+      "&q=" + encodeURIComponent(BS.util.trim(query)) +
+      "&addressdetails=1" +
+      "&limit=8" +
+      "&countrycodes=cn" +
+      "&accept-language=zh-CN";
+  }
+
+  function coordinate(value) {
+    if (typeof value !== "number" && typeof value !== "string") {
+      return null;
+    }
+    if (typeof value === "string" && !BS.util.trim(value)) {
+      return null;
+    }
+    var parsed = Number(value);
+    return isFinite(parsed) ? parsed : null;
+  }
+
+  function normalizeCandidate(item) {
+    if (!item || typeof item !== "object") {
+      return null;
+    }
+    var address = item.address && typeof item.address === "object" ? item.address : {};
+    var name = BS.util.trim(item.name);
+    if (!name) {
+      var displayNameFallback = BS.util.trim(item.display_name);
+      if (displayNameFallback) {
+        name = BS.util.trim(displayNameFallback.split(",")[0]);
+      }
+    }
+    if (!name) {
+      return null;
+    }
+    var latitude = coordinate(item.lat);
+    var longitude = coordinate(item.lon);
+    if (latitude === null || longitude === null || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      return null;
+    }
+    var admin1 = BS.util.trim(address.state || address.province || address.region || "");
+    var city = BS.util.trim(address.city || address.town || address.municipality || "");
+    var county = BS.util.trim(address.county || address.district || address.city_district || "");
+    var country = BS.util.trim(address.country || "");
+    var admin2 = "";
+    if (city && city !== name && city !== admin1) {
+      admin2 = city;
+    } else if (county && county !== name && county !== admin1 && county !== city) {
+      admin2 = county;
+    }
+    var displayLead = admin2 || admin1;
+    var displayName = displayLead && displayLead !== name ? displayLead + " · " + name : name;
+    var subtitleParts = [];
+    if (admin2) {
+      subtitleParts.push(admin2);
+    }
+    if (admin1 && subtitleParts.indexOf(admin1) < 0) {
+      subtitleParts.push(admin1);
+    }
+    if (country && subtitleParts.indexOf(country) < 0) {
+      subtitleParts.push(country);
+    }
+    var subtype = BS.util.trim(item.osm_type);
+    var osmId = item.osm_id !== undefined && item.osm_id !== null ? String(item.osm_id) : "";
+    var placeId = item.place_id !== undefined && item.place_id !== null ? String(item.place_id) : "";
+    var id = subtype && osmId ? subtype + "-" + osmId : (placeId ? "place-" + placeId : "geo-" + latitude.toFixed(4) + "-" + longitude.toFixed(4));
+    return {
+      id: id,
+      name: name,
+      admin1: admin1,
+      admin2: admin2,
+      country: country,
+      displayName: displayName,
+      subtitle: subtitleParts.length ? subtitleParts.join(" · ") : displayName,
+      latitude: latitude,
+      longitude: longitude
+    };
+  }
+
+  function fetchLocations(query) {
+    var text = BS.util.trim(query);
+    if (!text) {
+      return Promise.reject(failure("empty", "请输入地点名称后再搜索。"));
+    }
+    return new Promise(function (resolve, reject) {
+      var request;
+      var settled = false;
+      function fail(error) {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        reject(error);
+      }
+      try {
+        request = new XMLHttpRequest();
+      } catch (error) {
+        fail(failure("network", "地点搜索暂时不可用，请检查网络后重试。"));
+        return;
+      }
+      try {
+        request.open("GET", buildSearchUrl(text), true);
+        request.timeout = TIMEOUT;
+        request.withCredentials = false;
+      } catch (error) {
+        fail(failure("network", "地点搜索暂时不可用，请检查网络后重试。"));
+        return;
+      }
+      request.onload = function () {
+        if (settled) {
+          return;
+        }
+        if (request.status < 200 || request.status >= 300) {
+          fail(failure("service", "地点搜索服务返回异常，请稍后再试。"));
+          return;
+        }
+        var data;
+        try {
+          data = JSON.parse(request.responseText);
+        } catch (error) {
+          fail(failure("service", "地点搜索服务返回异常，请稍后再试。"));
+          return;
+        }
+        if (!Object.prototype.toString || Object.prototype.toString.call(data) !== "[object Array]") {
+          fail(failure("service", "地点搜索服务返回异常，请稍后再试。"));
+          return;
+        }
+        var candidates = [];
+        var seen = {};
+        var index;
+        for (index = 0; index < data.length; index += 1) {
+          var candidate = normalizeCandidate(data[index]);
+          if (!candidate) {
+            continue;
+          }
+          var key = candidate.name + "|" + candidate.latitude.toFixed(4) + "|" + candidate.longitude.toFixed(4);
+          if (!seen[key]) {
+            seen[key] = true;
+            candidates.push(candidate);
+          }
+        }
+        if (data.length && !candidates.length) {
+          fail(failure("service", "地点搜索服务返回异常，请稍后再试。"));
+          return;
+        }
+        settled = true;
+        resolve(candidates);
+      };
+      request.onerror = function () {
+        fail(failure("network", "地点搜索暂时不可用，请检查网络后重试。"));
+      };
+      request.ontimeout = function () {
+        fail(failure("network", "地点搜索暂时不可用，请检查网络后重试。"));
+      };
+      request.onabort = function () {
+        fail(failure("network", "地点搜索暂时不可用，请检查网络后重试。"));
+      };
+      try {
+        request.send();
+      } catch (error) {
+        fail(failure("network", "地点搜索暂时不可用，请检查网络后重试。"));
+      }
+    });
+  }
+
+  BS.geocode = {
+    ENDPOINT: ENDPOINT,
+    ATTRIBUTION_URL: ATTRIBUTION_URL,
+    buildSearchUrl: buildSearchUrl,
+    fetchLocations: fetchLocations
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var FORMAT = "babyspace-backup";
+  var VERSION = 1;
+  var MAX_PHOTO_SIDE = 2048;
+  var PREFIX = "data:image/jpeg;base64,";
+  var PALETTE_TEXT = { auto: "自动", light: "亮版", dark: "暗版" };
+
+  function invalid(message) {
+    var error = new Error(message);
+    error.code = "invalid-backup";
+    return error;
+  }
+
+  function isObject(value) {
+    return Boolean(value) && typeof value === "object" && Object.prototype.toString.call(value) === "[object Object]";
+  }
+
+  function paletteText(value) {
+    return PALETTE_TEXT[value] || value;
+  }
+
+  function normalizedLocation(value) {
+    if (!isObject(value)) {
+      return null;
+    }
+    var name = BS.util.trim(value.name);
+    var displayName = BS.util.trim(value.displayName);
+    if (!name || !displayName) {
+      return null;
+    }
+    if (typeof value.admin1 !== "undefined" && typeof value.admin1 !== "string") {
+      return null;
+    }
+    if (typeof value.admin2 !== "undefined" && typeof value.admin2 !== "string") {
+      return null;
+    }
+    if (typeof value.country !== "undefined" && typeof value.country !== "string") {
+      return null;
+    }
+    if (typeof value.latitude !== "number" || typeof value.longitude !== "number" ||
+      !isFinite(value.latitude) || !isFinite(value.longitude) ||
+      value.latitude < -90 || value.latitude > 90 || value.longitude < -180 || value.longitude > 180) {
+      return null;
+    }
+    var normalized = BS.store.normalizeLocation({
+      id: typeof value.id === "string" ? value.id : "",
+      name: name,
+      admin1: typeof value.admin1 === "string" ? value.admin1 : "",
+      admin2: typeof value.admin2 === "string" ? value.admin2 : "",
+      country: typeof value.country === "string" ? value.country : "",
+      displayName: displayName,
+      latitude: value.latitude,
+      longitude: value.longitude
+    });
+    if (!normalized || normalized.displayName !== displayName) {
+      return null;
+    }
+    return normalized;
+  }
+
+  function validatePhoto(photo) {
+    if (!isObject(photo)) {
+      return Promise.reject(invalid("备份缺少主视觉设置。"));
+    }
+    if (photo.kind === "art") {
+      return Promise.resolve({ kind: "art" });
+    }
+    if (photo.kind !== "photo") {
+      return Promise.reject(invalid("备份中的照片无效或已损坏。"));
+    }
+    var dataUrl = photo.dataUrl;
+    var width = photo.width;
+    var height = photo.height;
+    if (typeof dataUrl !== "string" || dataUrl.indexOf(PREFIX) !== 0) {
+      return Promise.reject(invalid("备份中的照片无效或已损坏。"));
+    }
+    if (typeof width !== "number" || typeof height !== "number" ||
+      Math.floor(width) !== width || Math.floor(height) !== height ||
+      width < 1 || height < 1 || Math.max(width, height) > MAX_PHOTO_SIDE) {
+      return Promise.reject(invalid("备份中的照片无效或已损坏。"));
+    }
+    var payload = dataUrl.slice(PREFIX.length);
+    if (payload.length < 32 || payload.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(payload)) {
+      return Promise.reject(invalid("备份中的照片无效或已损坏。"));
+    }
+    var binary;
+    try {
+      binary = window.atob(payload);
+    } catch (error) {
+      return Promise.reject(invalid("备份中的照片无效或已损坏。"));
+    }
+    if (binary.length < 4 || binary.charCodeAt(0) !== 0xFF || binary.charCodeAt(1) !== 0xD8 ||
+      binary.charCodeAt(binary.length - 2) !== 0xFF || binary.charCodeAt(binary.length - 1) !== 0xD9) {
+      return Promise.reject(invalid("备份中的照片无效或已损坏。"));
+    }
+    return new Promise(function (resolve, reject) {
+      var image = new Image();
+      var settled = false;
+      function accept() {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (image.naturalWidth !== width || image.naturalHeight !== height ||
+          Math.max(image.naturalWidth, image.naturalHeight) > MAX_PHOTO_SIDE) {
+          reject(invalid("备份中的照片无效或已损坏。"));
+          return;
+        }
+        resolve({ kind: "photo", dataUrl: dataUrl, width: width, height: height });
+      }
+      image.onload = function () {
+        if (typeof image.decode === "function") {
+          image.decode().then(accept, function () {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            reject(invalid("备份中的照片无效或已损坏。"));
+          });
+        } else {
+          accept();
+        }
+      };
+      image.onerror = function () {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        reject(invalid("备份中的照片无效或已损坏。"));
+      };
+      image.src = dataUrl;
+    });
+  }
+
+  function createBackup(profile) {
+    var source = profile || {};
+    var location = BS.store.normalizeLocation(source.location) || BS.store.normalizeLocation(BS.store.DEFAULT_LOCATION);
+    var photo = BS.store.normalizePhoto(source.photo);
+    return {
+      format: FORMAT,
+      version: VERSION,
+      exportedAt: new Date().toISOString(),
+      appVersion: BS.build ? BS.build.version : "",
+      profile: {
+        name: BS.util.trim(source.name),
+        birthDate: BS.util.trim(source.birthDate),
+        palette: source.palette === "light" || source.palette === "dark" ? source.palette : "auto",
+        lightInk: BS.util.normalizeHex(source.lightInk) || BS.store.DEFAULT_LIGHT_INK,
+        darkInk: BS.util.normalizeHex(source.darkInk) || BS.store.DEFAULT_DARK_INK,
+        location: {
+          id: location.id,
+          name: location.name,
+          admin1: location.admin1,
+          admin2: location.admin2,
+          country: location.country,
+          displayName: location.displayName,
+          latitude: location.latitude,
+          longitude: location.longitude
+        },
+        photo: photo.kind === "photo"
+          ? { kind: "photo", dataUrl: photo.dataUrl, width: photo.width, height: photo.height }
+          : { kind: "art" }
+      }
+    };
+  }
+
+  function serializeBackup(profile) {
+    return JSON.stringify(createBackup(profile), null, 2);
+  }
+
+  function validateBackup(text, now) {
+    return Promise.resolve()
+      .then(function () {
+        if (typeof text !== "string" || !BS.util.trim(text)) {
+          throw invalid("备份文本为空。");
+        }
+        var data;
+        try {
+          data = JSON.parse(text);
+        } catch (error) {
+          throw invalid("备份文件不是有效的 JSON。");
+        }
+        if (!isObject(data)) {
+          throw invalid("这不是 Babyspace 的备份文件。");
+        }
+        if (data.format !== FORMAT) {
+          throw invalid("这不是 Babyspace 的备份文件。");
+        }
+        if (typeof data.version !== "number" || Math.floor(data.version) !== data.version || data.version !== VERSION) {
+          throw invalid("不支持的备份版本。");
+        }
+        var profile = data.profile;
+        if (!isObject(profile)) {
+          throw invalid("备份缺少档案内容。");
+        }
+        if (typeof profile.name !== "string") {
+          throw invalid("备份中的宝宝名字无效。");
+        }
+        var name = BS.util.trim(profile.name);
+        if (!name || name.replace(/[\u200B-\u200D\uFEFF]/g, "") === "" || BS.util.codePointLength(name) > 12) {
+          throw invalid("备份中的宝宝名字无效。");
+        }
+        if (typeof profile.birthDate !== "string" || BS.date.daysSinceBirth(profile.birthDate, now) === null) {
+          throw invalid("备份中的出生日期无效或晚于今天。");
+        }
+        if (profile.palette !== "auto" && profile.palette !== "light" && profile.palette !== "dark") {
+          throw invalid("备份中的画面配色无效。");
+        }
+        if (typeof profile.lightInk !== "string" || !/^#[0-9a-fA-F]{6}$/.test(profile.lightInk) ||
+          typeof profile.darkInk !== "string" || !/^#[0-9a-fA-F]{6}$/.test(profile.darkInk)) {
+          throw invalid("备份中的文字颜色无效。");
+        }
+        var location = normalizedLocation(profile.location);
+        if (!location) {
+          throw invalid("备份中的天气地点无效。");
+        }
+        return validatePhoto(profile.photo).then(function (photo) {
+          var birth = BS.date.parse(profile.birthDate);
+          var normalizedProfile = {
+            schemaVersion: BS.store.SCHEMA_VERSION,
+            name: name,
+            birthDate: birth.text,
+            palette: profile.palette,
+            lightInk: BS.util.normalizeHex(profile.lightInk),
+            darkInk: BS.util.normalizeHex(profile.darkInk),
+            location: location,
+            photo: photo,
+            updatedAt: null
+          };
+          return {
+            profile: normalizedProfile,
+            summary: {
+              name: name,
+              birthDate: birth.text,
+              palette: paletteText(profile.palette),
+              location: location.displayName,
+              photo: photo.kind === "photo" ? "宝宝照片" : "原野插画"
+            }
+          };
+        });
+      });
+  }
+
+  BS.backup = {
+    FORMAT: FORMAT,
+    VERSION: VERSION,
+    createBackup: createBackup,
+    serializeBackup: serializeBackup,
+    validateBackup: validateBackup
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var CHECK_INTERVAL = 20 * 60 * 1000;
+  var UPDATE_ATTEMPT_KEY = "babyspace-update-attempt";
+
+  var supported = typeof navigator !== "undefined" && "serviceWorker" in navigator;
+  var registration = null;
+  var timer = null;
+  var checking = false;
+  var pendingReload = false;
+  var reloading = false;
+  var hadController = false;
+
+  function canReload() {
+    if (reloading || document.hidden) {
+      return false;
+    }
+    if (BS.settings && typeof BS.settings.isBusy === "function" && BS.settings.isBusy()) {
+      return false;
+    }
+    return true;
+  }
+
+  function clearUpdateAttempt() {
+    try {
+      window.sessionStorage.removeItem(UPDATE_ATTEMPT_KEY);
+    } catch (ignore) {
+      /* session storage is optional */
+    }
+  }
+
+  function claimUpdateAttempt(version) {
+    try {
+      var previous = window.sessionStorage.getItem(UPDATE_ATTEMPT_KEY);
+      if (previous === version) {
+        return false;
+      }
+      window.sessionStorage.setItem(UPDATE_ATTEMPT_KEY, version);
+      return true;
+    } catch (ignore) {
+      return true;
+    }
+  }
+
+  function reloadNow() {
+    if (reloading) {
+      return;
+    }
+    reloading = true;
+    try {
+      window.location.reload();
+    } catch (ignore) {
+      reloading = false;
+    }
+  }
+
+  function requestUpdateReload(targetVersion) {
+    if (!canReload()) {
+      pendingReload = true;
+      return;
+    }
+    if (targetVersion && !claimUpdateAttempt(targetVersion)) {
+      pendingReload = false;
+      return;
+    }
+    pendingReload = false;
+    reloadNow();
+  }
+
+  function controllerMatchesBuild() {
+    try {
+      var controller = navigator.serviceWorker.controller;
+      return Boolean(controller) && controller.scriptURL.indexOf("v=" + encodeURIComponent(BS.build.version)) >= 0;
+    } catch (ignore) {
+      return false;
+    }
+  }
+
+  function schedule() {
+    if (timer) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    if (!supported || !registration) {
+      return;
+    }
+    timer = window.setTimeout(function () {
+      timer = null;
+      checkForUpdate();
+    }, CHECK_INTERVAL);
+  }
+
+  function finishCheck() {
+    checking = false;
+    schedule();
+  }
+
+  function checkForUpdate() {
+    if (!supported || !registration || checking || document.hidden) {
+      return;
+    }
+    if (navigator.onLine === false) {
+      return;
+    }
+    checking = true;
+    var request;
+    var settled = false;
+    function done() {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      finishCheck();
+    }
+    try {
+      request = new XMLHttpRequest();
+      request.open("GET", "version.json?_=" + encodeURIComponent(String(Date.now())), true);
+      request.timeout = 5000;
+    } catch (error) {
+      done();
+      return;
+    }
+    request.onload = function () {
+      var data = null;
+      if (request.status >= 200 && request.status < 300) {
+        try {
+          data = JSON.parse(request.responseText);
+        } catch (ignore) {
+          data = null;
+        }
+      }
+      done();
+      if (data && typeof data.version === "string" && data.version && data.version !== BS.build.version) {
+        pendingReload = true;
+        requestUpdateReload(data.version);
+      }
+    };
+    request.onerror = done;
+    request.ontimeout = done;
+    request.onabort = done;
+    try {
+      request.send();
+    } catch (error) {
+      done();
+    }
+  }
+
+  function kick() {
+    if (!pendingReload) {
+      return;
+    }
+    if (canReload()) {
+      requestUpdateReload("");
+    }
+  }
+
+  function register() {
+    if (!supported) {
+      return;
+    }
+    var scriptUrl = "sw.js?v=" + encodeURIComponent(BS.build.version);
+    hadController = Boolean(navigator.serviceWorker.controller);
+    var promise;
+    try {
+      promise = navigator.serviceWorker.register(scriptUrl, { scope: "./" });
+    } catch (error) {
+      return;
+    }
+    if (!promise || typeof promise.then !== "function") {
+      return;
+    }
+    promise.then(function (value) {
+      registration = value;
+      schedule();
+      try {
+        value.addEventListener("updatefound", function () {
+          var installing = value.installing;
+          if (!installing) {
+            return;
+          }
+          installing.addEventListener("statechange", function () {
+            if (installing.state === "installed" && value.waiting) {
+              kick();
+            }
+          });
+        });
+      } catch (ignore) {
+        /* update events are best effort */
+      }
+    }, function () {
+      registration = null;
+    });
+    try {
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (!hadController) {
+          hadController = true;
+          if (controllerMatchesBuild()) {
+            pendingReload = false;
+          }
+          return;
+        }
+        if (controllerMatchesBuild()) {
+          pendingReload = false;
+          return;
+        }
+        pendingReload = true;
+        if (canReload() && claimUpdateAttempt("controller-" + BS.build.version)) {
+          pendingReload = false;
+          reloadNow();
+        }
+      });
+    } catch (ignore) {
+      /* controller events are best effort */
+    }
+  }
+
+  function init() {
+    if (!supported) {
+      return;
+    }
+    clearUpdateAttempt();
+    register();
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        return;
+      }
+      kick();
+      checkForUpdate();
+    }, false);
+    window.addEventListener("online", function () {
+      kick();
+      checkForUpdate();
+    }, false);
+    window.addEventListener("pageshow", function () {
+      kick();
+    }, false);
+  }
+
+  BS.pwa = {
+    init: init,
+    checkForUpdate: checkForUpdate,
+    kick: kick,
+    isSupported: function () {
+      return supported;
+    },
+    isControlled: function () {
+      return supported && Boolean(navigator.serviceWorker.controller);
+    }
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var handlers = null;
+  var elements = {};
+  var isOpen = false;
+  var saving = false;
+  var lastFocused = null;
+  var draftPhoto = { kind: "art" };
+  var photoBusy = false;
+  var photoRequest = 0;
+  var draftPalette = "auto";
+  var draftLightInk = "#0D3A31";
+  var draftDarkInk = "#F8F0DC";
+  var draftLocation = null;
+  var locationResults = [];
+  var locationBusy = false;
+  var locationRequest = 0;
+  var backupBusy = false;
+  var restoring = false;
+  var confirmOpen = false;
+  var pendingRestore = null;
+  var backupRequest = 0;
+  var confirmPreviousFocus = null;
+  var PALETTE_HINTS = {
+    auto: "按照片明暗自动切换",
+    light: "固定用亮版文字色和浅色柔光",
+    dark: "固定用暗版文字色和深色柔光"
+  };
+  var FOCUSABLE = "button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex=\"-1\"])";
+
+  function cacheElements() {
+    elements.openSettings = BS.util.byId("openSettings");
+    elements.layer = BS.util.byId("settingsLayer");
+    elements.backdrop = BS.util.byId("settingsBackdrop");
+    elements.panel = BS.util.byId("settingsPanel");
+    elements.form = BS.util.byId("settingsForm");
+    elements.body = BS.util.byId("settingsBody");
+    elements.name = BS.util.byId("childName");
+    elements.birth = BS.util.byId("birthDate");
+    elements.nameError = BS.util.byId("childNameError");
+    elements.birthError = BS.util.byId("birthDateError");
+    elements.paletteButtons = elements.panel.querySelectorAll(".palette-option");
+    elements.paletteHint = BS.util.byId("paletteHint");
+    elements.lightInkPicker = BS.util.byId("lightInkPicker");
+    elements.darkInkPicker = BS.util.byId("darkInkPicker");
+    elements.lightInkCode = BS.util.byId("lightInkCode");
+    elements.darkInkCode = BS.util.byId("darkInkCode");
+    elements.resetInk = BS.util.byId("resetInk");
+    elements.photoInput = BS.util.byId("photoInput");
+    elements.photoSummary = BS.util.byId("photoSummary");
+    elements.restorePhoto = BS.util.byId("modalRestoreArt");
+    elements.photoError = BS.util.byId("photoError");
+    elements.photoStatus = BS.util.byId("photoStatus");
+    elements.locationQuery = BS.util.byId("locationQuery");
+    elements.searchLocation = BS.util.byId("searchLocation");
+    elements.locationCaption = BS.util.byId("locationCaption");
+    elements.currentLocation = BS.util.byId("currentLocation");
+    elements.locationError = BS.util.byId("locationError");
+    elements.locationStatus = BS.util.byId("locationStatus");
+    elements.locationResults = BS.util.byId("locationResults");
+    elements.exportBackup = BS.util.byId("exportBackup");
+    elements.backupInput = BS.util.byId("backupInput");
+    elements.toggleBackupText = BS.util.byId("toggleBackupText");
+    elements.backupError = BS.util.byId("backupError");
+    elements.backupStatus = BS.util.byId("backupStatus");
+    elements.backupTextPanel = BS.util.byId("backupTextPanel");
+    elements.backupText = BS.util.byId("backupText");
+    elements.copyBackup = BS.util.byId("copyBackup");
+    elements.restoreBackupText = BS.util.byId("restoreBackupText");
+    elements.restoreConfirm = BS.util.byId("restoreConfirm");
+    elements.restoreConfirmBackdrop = BS.util.byId("restoreConfirmBackdrop");
+    elements.restoreConfirmPanel = BS.util.byId("restoreConfirmPanel");
+    elements.restoreSummary = BS.util.byId("restoreSummary");
+    elements.restoreError = BS.util.byId("restoreError");
+    elements.cancelRestore = BS.util.byId("cancelRestore");
+    elements.confirmRestore = BS.util.byId("confirmRestore");
+    elements.saveError = BS.util.byId("saveError");
+    elements.close = BS.util.byId("closeSettings");
+    elements.cancel = BS.util.byId("cancelSettings");
+    elements.save = BS.util.byId("saveSettings");
+  }
+
+  function setFieldError(input, errorElement, message, baseDescription) {
+    if (message) {
+      errorElement.textContent = message;
+      errorElement.hidden = false;
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", baseDescription ? baseDescription + " " + errorElement.id : errorElement.id);
+    } else {
+      errorElement.textContent = "";
+      errorElement.hidden = true;
+      input.removeAttribute("aria-invalid");
+      if (baseDescription) {
+        input.setAttribute("aria-describedby", baseDescription);
+      } else {
+        input.removeAttribute("aria-describedby");
+      }
+    }
+  }
+
+  function clearNameError() {
+    setFieldError(elements.name, elements.nameError, null, null);
+  }
+
+  function clearBirthError() {
+    setFieldError(elements.birth, elements.birthError, null, "birthDateHint");
+  }
+
+  function clearErrors() {
+    clearNameError();
+    clearBirthError();
+  }
+
+  function hideSaveError() {
+    elements.saveError.textContent = "";
+    elements.saveError.hidden = true;
+  }
+
+  function showSaveError() {
+    elements.saveError.textContent = "保存失败，现有画面没有改变。请检查浏览器存储空间后重试。";
+    elements.saveError.hidden = false;
+  }
+
+  function clonePhoto(value) {
+    if (value && value.kind === "photo" && typeof value.dataUrl === "string") {
+      return { kind: "photo", dataUrl: value.dataUrl, width: value.width || 0, height: value.height || 0 };
+    }
+    return { kind: "art" };
+  }
+
+  function clearPhotoError() {
+    elements.photoError.textContent = "";
+    elements.photoError.hidden = true;
+  }
+
+  function showPhotoError(message) {
+    elements.photoError.textContent = message || "无法读取这张照片，请换一张 JPG 或 PNG 图片。";
+    elements.photoError.hidden = false;
+  }
+
+  function clearPhotoStatus() {
+    elements.photoStatus.textContent = "";
+  }
+
+  function syncDraftPhoto() {
+    elements.photoSummary.textContent = draftPhoto.kind === "photo" ? "已选照片" : "原野插画";
+    elements.restorePhoto.hidden = draftPhoto.kind !== "photo";
+  }
+
+  function syncPaletteControls() {
+    var index;
+    for (index = 0; index < elements.paletteButtons.length; index += 1) {
+      elements.paletteButtons[index].setAttribute(
+        "aria-pressed",
+        elements.paletteButtons[index].getAttribute("data-palette") === draftPalette ? "true" : "false"
+      );
+    }
+    elements.paletteHint.textContent = PALETTE_HINTS[draftPalette] || PALETTE_HINTS.auto;
+  }
+
+  function syncInkInputs() {
+    elements.lightInkPicker.value = draftLightInk.toLowerCase();
+    elements.darkInkPicker.value = draftDarkInk.toLowerCase();
+    elements.lightInkCode.textContent = draftLightInk.toUpperCase();
+    elements.darkInkCode.textContent = draftDarkInk.toUpperCase();
+  }
+
+  function setDraftPalette(value) {
+    if (value !== "auto" && value !== "light" && value !== "dark") {
+      return;
+    }
+    draftPalette = value;
+    syncPaletteControls();
+  }
+
+  function setDraftInk(which, value) {
+    var normalized = BS.util.normalizeHex(value);
+    if (!normalized) {
+      return;
+    }
+    if (which === "light") {
+      draftLightInk = normalized;
+    } else {
+      draftDarkInk = normalized;
+    }
+    syncInkInputs();
+  }
+
+  function cloneLocation(value) {
+    return BS.store.normalizeLocation(value) || BS.store.normalizeLocation(BS.store.DEFAULT_LOCATION);
+  }
+
+  function clearLocationError() {
+    elements.locationError.textContent = "";
+    elements.locationError.hidden = true;
+  }
+
+  function showLocationError(message) {
+    elements.locationError.textContent = message || "地点搜索暂时不可用，请检查网络后重试。";
+    elements.locationError.hidden = false;
+  }
+
+  function clearLocationResults() {
+    locationResults = [];
+    elements.locationResults.textContent = "";
+    elements.locationResults.hidden = true;
+  }
+
+  function sameLocation(left, right) {
+    if (!left || !right) {
+      return false;
+    }
+    return left.id === right.id ||
+      (left.latitude === right.latitude && left.longitude === right.longitude && left.name === right.name && left.displayName === right.displayName);
+  }
+
+  function syncDraftLocation() {
+    var saved = handlers.getState().location;
+    var draftKey = BS.store.locationKey(draftLocation);
+    var savedKey = BS.store.locationKey(saved);
+    var same = draftKey === savedKey && draftLocation.displayName === saved.displayName;
+    elements.locationCaption.textContent = same ? "当前地点" : "已选择（保存后生效）";
+    elements.currentLocation.textContent = draftLocation.displayName || draftLocation.name || "";
+  }
+
+  function syncResultSelection() {
+    var buttons = elements.locationResults.querySelectorAll(".location-option");
+    var index;
+    for (index = 0; index < buttons.length; index += 1) {
+      buttons[index].setAttribute("aria-pressed", sameLocation(locationResults[index], draftLocation) ? "true" : "false");
+    }
+  }
+
+  function selectLocation(candidate) {
+    draftLocation = cloneLocation(candidate);
+    clearLocationError();
+    syncDraftLocation();
+    syncResultSelection();
+    elements.locationStatus.textContent = "已选择：" + draftLocation.displayName;
+  }
+
+  function renderLocationResults(list) {
+    clearLocationResults();
+    locationResults = list;
+    if (!list.length) {
+      return;
+    }
+    elements.locationResults.hidden = false;
+    var index;
+    for (index = 0; index < list.length; index += 1) {
+      var candidate = list[index];
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "location-option";
+      button.setAttribute("aria-pressed", sameLocation(candidate, draftLocation) ? "true" : "false");
+      var nameSpan = document.createElement("span");
+      nameSpan.className = "location-option-name";
+      nameSpan.textContent = candidate.name;
+      var subSpan = document.createElement("span");
+      subSpan.className = "location-option-sub";
+      subSpan.textContent = candidate.subtitle;
+      button.appendChild(nameSpan);
+      button.appendChild(subSpan);
+      (function (selected) {
+        button.addEventListener("click", function () {
+          selectLocation(selected);
+        }, false);
+      })(candidate);
+      elements.locationResults.appendChild(button);
+    }
+  }
+
+  function searchLocations() {
+    var query = BS.util.trim(elements.locationQuery.value);
+    clearLocationError();
+    if (!query) {
+      clearLocationResults();
+      elements.locationStatus.textContent = "请输入地点名称后再搜索。";
+      try {
+        elements.locationQuery.focus();
+      } catch (ignore) {
+        /* focus is best effort */
+      }
+      return;
+    }
+    if (locationBusy) {
+      return;
+    }
+    locationBusy = true;
+    var requestId = locationRequest + 1;
+    locationRequest = requestId;
+    elements.searchLocation.disabled = true;
+    clearLocationResults();
+    elements.locationStatus.textContent = "正在搜索地点…";
+    Promise.resolve()
+      .then(function () {
+        return BS.geocode.fetchLocations(query);
+      })
+      .then(function (list) {
+        if (requestId !== locationRequest || !isOpen) {
+          return;
+        }
+        locationBusy = false;
+        elements.searchLocation.disabled = false;
+        if (!list.length) {
+          clearLocationResults();
+          elements.locationStatus.textContent = "没有找到匹配的地点，请换个关键词。";
+          return;
+        }
+        renderLocationResults(list);
+        elements.locationStatus.textContent = "找到 " + list.length + " 个地点，请选择一个。";
+      }, function (error) {
+        if (requestId !== locationRequest || !isOpen) {
+          return;
+        }
+        locationBusy = false;
+        elements.searchLocation.disabled = false;
+        clearLocationResults();
+        elements.locationStatus.textContent = "";
+        showLocationError(error && error.message ? error.message : "地点搜索暂时不可用，请检查网络后重试。");
+      });
+  }
+
+  function cancelPhotoWork() {
+    photoRequest += 1;
+    photoBusy = false;
+    clearPhotoStatus();
+    clearPhotoError();
+  }
+
+  function handlePhotoFile() {
+    var file = elements.photoInput.files && elements.photoInput.files[0];
+    elements.photoInput.value = "";
+    if (!file) {
+      return;
+    }
+    clearPhotoError();
+    clearPhotoStatus();
+    var requestId = photoRequest + 1;
+    photoRequest = requestId;
+    photoBusy = true;
+    elements.photoStatus.textContent = "正在处理照片…";
+    Promise.resolve()
+      .then(function () {
+        return BS.photo.processFile(file);
+      })
+      .then(function (result) {
+        if (requestId !== photoRequest || !isOpen) {
+          return;
+        }
+        photoBusy = false;
+        clearPhotoError();
+        draftPhoto = {
+          kind: "photo",
+          dataUrl: result.dataUrl,
+          width: result.width,
+          height: result.height
+        };
+        syncDraftPhoto();
+        elements.photoStatus.textContent = "照片已选好，点「完成」后应用。";
+      }, function (error) {
+        if (requestId !== photoRequest || !isOpen) {
+          return;
+        }
+        photoBusy = false;
+        clearPhotoStatus();
+        showPhotoError(error && error.message ? error.message : "无法读取这张照片，请换一张 JPG 或 PNG 图片。");
+      });
+  }
+
+  function clearBackupError() {
+    elements.backupError.textContent = "";
+    elements.backupError.hidden = true;
+  }
+
+  function showBackupError(message) {
+    elements.backupError.textContent = message || "备份文件无效。";
+    elements.backupError.hidden = false;
+  }
+
+  function setBackupStatus(message) {
+    elements.backupStatus.textContent = message || "";
+  }
+
+  function setBackupTextVisible(visible) {
+    elements.backupTextPanel.hidden = !visible;
+    elements.toggleBackupText.setAttribute("aria-expanded", visible ? "true" : "false");
+  }
+
+  function resetBackupUI() {
+    backupRequest += 1;
+    backupBusy = false;
+    restoring = false;
+    confirmOpen = false;
+    pendingRestore = null;
+    confirmPreviousFocus = null;
+    elements.restoreConfirm.hidden = true;
+    elements.restoreError.textContent = "";
+    elements.restoreError.hidden = true;
+    elements.confirmRestore.disabled = false;
+    elements.cancelRestore.disabled = false;
+    elements.backupInput.value = "";
+    elements.backupText.value = "";
+    clearBackupError();
+    setBackupStatus("");
+    setBackupTextVisible(false);
+  }
+
+  function isIOSDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && typeof navigator.maxTouchPoints === "number" && navigator.maxTouchPoints > 1);
+  }
+
+  function triggerDownload(filename, text) {
+    var blob = new Blob([text], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    try {
+      anchor.click();
+    } finally {
+      document.body.removeChild(anchor);
+    }
+    window.setTimeout(function () {
+      try {
+        URL.revokeObjectURL(url);
+      } catch (ignore) {
+        /* noop */
+      }
+    }, 1000);
+  }
+
+  function handleExportBackup() {
+    clearBackupError();
+    clearLocationError();
+    setBackupStatus("");
+    if (!handlers.hasProfile()) {
+      showBackupError("请先完成首次设置，再导出备份。");
+      return;
+    }
+    var text;
+    try {
+      text = BS.backup.serializeBackup(handlers.getState());
+    } catch (error) {
+      showBackupError("备份生成失败，请重试。");
+      return;
+    }
+    elements.backupText.value = text;
+    setBackupTextVisible(true);
+    var dateText = BS.date.formatBeijingDate(Date.now()).replace(/\./g, "-");
+    var filename = "babyspace-backup-" + dateText + ".json";
+    if (isIOSDevice()) {
+      setBackupStatus("备份已在本机生成。请点「全选并复制」，将文本保存到本机备忘录。");
+    } else {
+      try {
+        triggerDownload(filename, text);
+        setBackupStatus("备份已在本机生成并开始下载；也可使用下方文本保存。");
+      } catch (error) {
+        setBackupStatus("备份已在本机生成。请点「全选并复制」，把文本保存到本机。");
+      }
+    }
+    try {
+      elements.backupTextPanel.scrollIntoView(false);
+    } catch (ignore) {
+      /* scroll is optional */
+    }
+  }
+
+  function handleCopyBackup() {
+    var text = elements.backupText.value;
+    if (!text) {
+      showBackupError("没有可复制的备份文本。");
+      return;
+    }
+    clearBackupError();
+    var copied = false;
+    try {
+      elements.backupText.focus();
+      elements.backupText.select();
+      if (typeof elements.backupText.setSelectionRange === "function") {
+        elements.backupText.setSelectionRange(0, text.length);
+      }
+      copied = document.execCommand("copy");
+    } catch (error) {
+      copied = false;
+    }
+    setBackupStatus(copied ? "备份文本已复制。请保存到本机备忘录或文件。" : "请长按文本框全选并复制。");
+  }
+
+  function restoreSummaryText(summary) {
+    return "备份包含：宝宝「" + summary.name + "」、出生日期 " + summary.birthDate +
+      "、画面配色 " + summary.palette + "、主视觉 " + summary.photo +
+      "、天气地点 " + summary.location +
+      "。确认后会整体替换当前资料、设置与照片，且无法撤销。";
+  }
+
+  function openRestoreConfirm(result) {
+    pendingRestore = result.profile;
+    elements.restoreSummary.textContent = restoreSummaryText(result.summary);
+    elements.restoreError.textContent = "";
+    elements.restoreError.hidden = true;
+    confirmPreviousFocus = document.activeElement;
+    elements.restoreConfirm.hidden = false;
+    confirmOpen = true;
+    try {
+      elements.cancelRestore.focus();
+    } catch (ignore) {
+      /* focus is best effort */
+    }
+  }
+
+  function closeRestoreConfirm(restoreFocus) {
+    if (restoring) {
+      return;
+    }
+    elements.restoreConfirm.hidden = true;
+    confirmOpen = false;
+    pendingRestore = null;
+    elements.restoreError.textContent = "";
+    elements.restoreError.hidden = true;
+    if (restoreFocus && confirmPreviousFocus && typeof confirmPreviousFocus.focus === "function") {
+      try {
+        confirmPreviousFocus.focus();
+      } catch (ignore) {
+        /* focus is best effort */
+      }
+    }
+  }
+
+  function processBackupText(text) {
+    clearBackupError();
+    if (backupBusy || restoring) {
+      return;
+    }
+    if (!text || !BS.util.trim(text)) {
+      showBackupError("备份文本为空。");
+      return;
+    }
+    var requestId = backupRequest + 1;
+    backupRequest = requestId;
+    backupBusy = true;
+    setBackupStatus("正在校验备份…");
+    BS.backup.validateBackup(text, Date.now()).then(function (result) {
+      if (requestId !== backupRequest || !isOpen) {
+        return;
+      }
+      backupBusy = false;
+      setBackupStatus("");
+      openRestoreConfirm(result);
+    }, function (error) {
+      if (requestId !== backupRequest || !isOpen) {
+        return;
+      }
+      backupBusy = false;
+      setBackupStatus("");
+      showBackupError(error && error.message ? error.message : "备份文件无效。");
+    });
+  }
+
+  function handleBackupFile() {
+    var file = elements.backupInput.files && elements.backupInput.files[0];
+    elements.backupInput.value = "";
+    if (!file) {
+      return;
+    }
+    clearBackupError();
+    var reader = new FileReader();
+    reader.onload = function () {
+      processBackupText(String(reader.result === null || reader.result === undefined ? "" : reader.result));
+    };
+    reader.onerror = function () {
+      showBackupError("读取备份文件失败，请重试。");
+    };
+    try {
+      reader.readAsText(file);
+    } catch (error) {
+      showBackupError("读取备份文件失败，请重试。");
+    }
+  }
+
+  function confirmRestore() {
+    if (restoring || !pendingRestore) {
+      return;
+    }
+    restoring = true;
+    elements.restoreError.textContent = "";
+    elements.restoreError.hidden = true;
+    elements.confirmRestore.disabled = true;
+    elements.cancelRestore.disabled = true;
+    Promise.resolve()
+      .then(function () {
+        return handlers.restore(pendingRestore);
+      })
+      .then(function () {
+        restoring = false;
+        elements.confirmRestore.disabled = false;
+        elements.cancelRestore.disabled = false;
+        elements.restoreConfirm.hidden = true;
+        confirmOpen = false;
+        pendingRestore = null;
+        close(true, true);
+      }, function () {
+        restoring = false;
+        elements.confirmRestore.disabled = false;
+        elements.cancelRestore.disabled = false;
+        elements.restoreError.textContent = "恢复失败，当前资料没有被改变。请检查浏览器存储空间后重试。";
+        elements.restoreError.hidden = false;
+      });
+  }
+
+  function validate() {
+    var name = BS.util.trim(elements.name.value);
+    var rawDate = BS.util.trim(elements.birth.value);
+    var errors = { name: "", birthDate: "" };
+    if (!name || name.replace(/[\u200B-\u200D\uFEFF]/g, "") === "") {
+      errors.name = "请给宝宝填一个名字。";
+    } else if (BS.util.codePointLength(name) > 12) {
+      errors.name = "名字最多 12 个字符。";
+    }
+    if (!BS.date.parse(rawDate) || BS.date.daysSinceBirth(rawDate, Date.now()) === null) {
+      errors.birthDate = "请输入真实存在的日期（YYYY-MM-DD），且不能晚于今天。";
+    }
+    return { name: name, birthDate: rawDate, errors: errors };
+  }
+
+  function focusables(container) {
+    var scope = container || elements.panel;
+    var nodes = scope.querySelectorAll(FOCUSABLE);
+    var result = [];
+    var index;
+    for (index = 0; index < nodes.length; index += 1) {
+      if (nodes[index].getClientRects().length > 0 && !nodes[index].hidden) {
+        result.push(nodes[index]);
+      }
+    }
+    return result;
+  }
+
+  function trapFocus(event, container) {
+    var scope = container || elements.panel;
+    var items = focusables(scope);
+    if (!items.length) {
+      event.preventDefault();
+      return;
+    }
+    var first = items[0];
+    var last = items[items.length - 1];
+    var active = document.activeElement;
+    var inside = scope.contains(active);
+    if (!inside) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    if (event.shiftKey) {
+      if (active === first) {
+        event.preventDefault();
+        last.focus();
+      }
+      return;
+    }
+    if (active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function open() {
+    if (isOpen) {
+      return;
+    }
+    var state = handlers.getState();
+    lastFocused = document.activeElement && document.activeElement !== document.body ? document.activeElement : elements.openSettings;
+    elements.name.value = state.name || "";
+    elements.birth.value = state.birthDate || "";
+    draftPalette = state.palette === "light" || state.palette === "dark" ? state.palette : "auto";
+    draftLightInk = BS.util.normalizeHex(state.lightInk) || BS.tone.DEFAULT_LIGHT_INK;
+    draftDarkInk = BS.util.normalizeHex(state.darkInk) || BS.tone.DEFAULT_DARK_INK;
+    syncPaletteControls();
+    syncInkInputs();
+    draftLocation = cloneLocation(state.location);
+    locationRequest += 1;
+    locationBusy = false;
+    elements.searchLocation.disabled = false;
+    elements.locationQuery.value = "";
+    clearLocationError();
+    elements.locationStatus.textContent = "";
+    clearLocationResults();
+    syncDraftLocation();
+    clearErrors();
+    resetBackupUI();
+    cancelPhotoWork();
+    draftPhoto = clonePhoto(state.photo);
+    syncDraftPhoto();
+    elements.photoInput.value = "";
+    hideSaveError();
+    saving = false;
+    elements.layer.hidden = false;
+    isOpen = true;
+    try {
+      elements.name.focus();
+      if (typeof elements.name.select === "function") {
+        elements.name.select();
+      }
+    } catch (ignore) {
+      /* focus is best effort */
+    }
+  }
+
+  function close(restoreFocus, force) {
+    if (!isOpen || (saving && !force)) {
+      return;
+    }
+    elements.layer.hidden = true;
+    isOpen = false;
+    saving = false;
+    photoRequest += 1;
+    photoBusy = false;
+    clearPhotoStatus();
+    clearPhotoError();
+    elements.photoInput.value = "";
+    locationRequest += 1;
+    locationBusy = false;
+    elements.searchLocation.disabled = false;
+    elements.locationQuery.value = "";
+    clearLocationError();
+    elements.locationStatus.textContent = "";
+    clearLocationResults();
+    resetBackupUI();
+    if (BS.pwa && typeof BS.pwa.kick === "function") {
+      BS.pwa.kick();
+    }
+    if (restoreFocus) {
+      var target = lastFocused && typeof lastFocused.focus === "function" ? lastFocused : elements.openSettings;
+      try {
+        target.focus();
+      } catch (ignore) {
+        /* focus is best effort */
+      }
+    }
+  }
+
+  function submit(event) {
+    if (event) {
+      event.preventDefault();
+    }
+    if (saving) {
+      return;
+    }
+    if (photoBusy) {
+      showPhotoError("照片还在处理中，请稍候。");
+      return;
+    }
+    hideSaveError();
+    var result = validate();
+    setFieldError(elements.name, elements.nameError, result.errors.name || null, null);
+    setFieldError(elements.birth, elements.birthError, result.errors.birthDate || null, "birthDateHint");
+    if (result.errors.name || result.errors.birthDate) {
+      if (result.errors.name) {
+        elements.name.focus();
+      } else {
+        elements.birth.focus();
+      }
+      return;
+    }
+    var draft = {
+      name: result.name,
+      birthDate: result.birthDate,
+      palette: draftPalette,
+      lightInk: draftLightInk,
+      darkInk: draftDarkInk,
+      location: cloneLocation(draftLocation),
+      photo: clonePhoto(draftPhoto)
+    };
+    saving = true;
+    Promise.resolve()
+      .then(function () {
+        return handlers.save(draft);
+      })
+      .then(function () {
+        saving = false;
+        close(true, true);
+      }, function () {
+        saving = false;
+        showSaveError();
+      });
+  }
+
+  function onKeyDown(event) {
+    if (!isOpen) {
+      return;
+    }
+    if (event.isComposing) {
+      return;
+    }
+    var key = event.key || "";
+    if (confirmOpen) {
+      if (key === "Escape" || event.keyCode === 27) {
+        event.preventDefault();
+        closeRestoreConfirm(true);
+        return;
+      }
+      if (key === "Tab" || event.keyCode === 9) {
+        trapFocus(event, elements.restoreConfirmPanel);
+      }
+      return;
+    }
+    if (key === "Escape" || event.keyCode === 27) {
+      event.preventDefault();
+      close(true, false);
+      return;
+    }
+    if (key === "Tab" || event.keyCode === 9) {
+      trapFocus(event);
+    }
+  }
+
+  function init(options) {
+    handlers = options;
+    cacheElements();
+    elements.openSettings.addEventListener("click", function () {
+      open();
+    });
+    elements.close.addEventListener("click", function () {
+      close(true, false);
+    });
+    elements.cancel.addEventListener("click", function () {
+      close(true, false);
+    });
+    elements.backdrop.addEventListener("click", function () {
+      close(true, false);
+    });
+    elements.form.addEventListener("submit", submit);
+    elements.name.addEventListener("input", function () {
+      clearNameError();
+      hideSaveError();
+    });
+    elements.birth.addEventListener("input", function () {
+      clearBirthError();
+      hideSaveError();
+    });
+    var paletteIndex;
+    for (paletteIndex = 0; paletteIndex < elements.paletteButtons.length; paletteIndex += 1) {
+      elements.paletteButtons[paletteIndex].addEventListener("click", function () {
+        setDraftPalette(this.getAttribute("data-palette"));
+      }, false);
+    }
+    elements.lightInkPicker.addEventListener("input", function () {
+      setDraftInk("light", this.value);
+    }, false);
+    elements.lightInkPicker.addEventListener("change", function () {
+      setDraftInk("light", this.value);
+    }, false);
+    elements.darkInkPicker.addEventListener("input", function () {
+      setDraftInk("dark", this.value);
+    }, false);
+    elements.darkInkPicker.addEventListener("change", function () {
+      setDraftInk("dark", this.value);
+    }, false);
+    elements.resetInk.addEventListener("click", function () {
+      draftLightInk = BS.tone.DEFAULT_LIGHT_INK;
+      draftDarkInk = BS.tone.DEFAULT_DARK_INK;
+      syncInkInputs();
+    }, false);
+    elements.searchLocation.addEventListener("click", searchLocations, false);
+    elements.locationQuery.addEventListener("keydown", function (event) {
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      var key = event.key || "";
+      if (key === "Enter" || event.keyCode === 13) {
+        event.preventDefault();
+        searchLocations();
+      }
+    }, false);
+    elements.locationQuery.addEventListener("input", function () {
+      clearLocationError();
+      if (!locationBusy) {
+        elements.locationStatus.textContent = "";
+      }
+    }, false);
+    elements.exportBackup.addEventListener("click", handleExportBackup, false);
+    elements.backupInput.addEventListener("change", handleBackupFile, false);
+    elements.toggleBackupText.addEventListener("click", function () {
+      setBackupTextVisible(elements.backupTextPanel.hidden);
+    }, false);
+    elements.copyBackup.addEventListener("click", handleCopyBackup, false);
+    elements.restoreBackupText.addEventListener("click", function () {
+      processBackupText(elements.backupText.value);
+    }, false);
+    elements.cancelRestore.addEventListener("click", function () {
+      closeRestoreConfirm(true);
+    }, false);
+    elements.confirmRestore.addEventListener("click", confirmRestore, false);
+    elements.restoreConfirmBackdrop.addEventListener("click", function () {
+      closeRestoreConfirm(true);
+    }, false);
+    elements.photoInput.addEventListener("change", handlePhotoFile, false);
+    elements.restorePhoto.addEventListener("click", function () {
+      photoRequest += 1;
+      photoBusy = false;
+      clearPhotoStatus();
+      clearPhotoError();
+      draftPhoto = { kind: "art" };
+      elements.photoInput.value = "";
+      syncDraftPhoto();
+    }, false);
+    document.addEventListener("keydown", onKeyDown, false);
+  }
+
+  BS.settings = {
+    init: init,
+    open: open,
+    close: close,
+    isOpen: function () {
+      return isOpen;
+    },
+    isBusy: function () {
+      return isOpen || saving || restoring || confirmOpen || photoBusy || backupBusy;
+    }
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  BS.build = { version: "1.0.0-b97f03f4" };
+
+  var state = BS.store.defaultProfile();
+  var hasProfile = false;
+  var elements = {};
+  var midnightTimer = null;
+  var defaultArtSrc = "";
+  var analysis = null;
+  var analyzedSrc = "";
+  var DAY_FONT_SIZES = { 3: "455px", 4: "360px", 5: "300px", 6: "252px" };
+
+  function cacheElements() {
+    elements.stage = BS.util.byId("stage");
+    elements.screen = BS.util.byId("screen");
+    elements.art = BS.util.byId("artImage");
+    defaultArtSrc = elements.art.getAttribute("src");
+    elements.top = BS.util.byId("topContent");
+    elements.empty = BS.util.byId("emptyState");
+    elements.name = BS.util.byId("childNameDisplay");
+    elements.number = BS.util.byId("daysNumber");
+    elements.bottom = BS.util.byId("bottomInfo");
+    elements.date = BS.util.byId("dateText");
+    elements.weekday = BS.util.byId("weekdayText");
+    elements.lunar = BS.util.byId("lunarText");
+    elements.buildVersion = BS.util.byId("buildVersion");
+  }
+
+  function dayFontSize(text) {
+    var length = text.length;
+    if (DAY_FONT_SIZES[length]) {
+      return DAY_FONT_SIZES[length];
+    }
+    return length > 6 ? "210px" : "455px";
+  }
+
+  function applyState() {
+    elements.name.textContent = hasProfile ? state.name : "";
+    var count = hasProfile ? BS.date.daysSinceBirth(state.birthDate, Date.now()) : null;
+    var text = count === null ? "" : BS.date.formatDays(count);
+    elements.number.textContent = text;
+    elements.number.style.fontSize = text ? dayFontSize(text) : "455px";
+    elements.top.hidden = !hasProfile;
+    elements.empty.hidden = hasProfile;
+    elements.bottom.hidden = !hasProfile;
+    renderCalendar();
+    renderArtwork();
+    analyzeArtworkIfNeeded();
+    updateTone();
+  }
+
+  function renderArtwork() {
+    var desiredSrc;
+    var alt;
+    if (state.photo && state.photo.kind === "photo" && state.photo.dataUrl) {
+      desiredSrc = state.photo.dataUrl;
+      alt = "家人从照片库选择的照片";
+    } else {
+      desiredSrc = defaultArtSrc;
+      alt = "清晨的原野里，宝宝和枣红色小马坐在开满野花的草坡上";
+    }
+    if (elements.art.getAttribute("src") !== desiredSrc) {
+      analysis = null;
+      analyzedSrc = "";
+      elements.art.setAttribute("src", desiredSrc);
+    }
+    elements.art.alt = alt;
+  }
+
+  function analyzeArtworkIfNeeded() {
+    if (!elements.art.complete || !elements.art.naturalWidth || !elements.art.naturalHeight) {
+      return;
+    }
+    var currentSrc = elements.art.getAttribute("src");
+    if (analyzedSrc === currentSrc && analysis) {
+      return;
+    }
+    var result = BS.tone.analyzeImage(elements.art);
+    if (!result) {
+      return;
+    }
+    analysis = result;
+    analyzedSrc = currentSrc;
+    updateTone();
+  }
+
+  function effectiveDark() {
+    if (state.palette === "dark") {
+      return true;
+    }
+    if (state.palette === "light") {
+      return false;
+    }
+    return !!(analysis && analysis.dark);
+  }
+
+  function updateTone() {
+    var dark = effectiveDark();
+    var hard = !!(analysis && analysis.hard);
+    var inks = BS.tone.inkSetFor(dark, state.lightInk, state.darkInk);
+    elements.screen.style.setProperty("--a-ink", inks.ink);
+    elements.screen.style.setProperty("--a-ink-2", inks.ink2);
+    elements.screen.style.setProperty("--a-soft", inks.soft);
+    elements.screen.style.setProperty("--a-icon", inks.icon);
+    var classes = ["screen"];
+    if (dark) {
+      classes.push("photo-dark");
+    }
+    if (hard) {
+      classes.push(dark ? "photo-hard" : "photo-hard-light");
+    }
+    if (BS.tone.isNight(Date.now())) {
+      classes.push("night");
+    }
+    elements.screen.className = classes.join(" ");
+  }
+
+  function renderCalendar() {
+    var now = Date.now();
+    var today = BS.date.beijingToday(now);
+    elements.date.textContent = BS.date.formatBeijingDate(now);
+    elements.weekday.textContent = BS.date.weekdayName(now);
+    var lunar = BS.lunar.solarToLunar(today.year, today.month, today.day);
+    elements.lunar.textContent = lunar ? BS.lunar.formatLunarDate(lunar) : "农历日期暂不可用";
+  }
+
+  function clearMidnightTimer() {
+    if (midnightTimer !== null) {
+      window.clearTimeout(midnightTimer);
+      midnightTimer = null;
+    }
+  }
+
+  function scheduleMidnight() {
+    clearMidnightTimer();
+    if (!hasProfile) {
+      return;
+    }
+    var now = Date.now();
+    var delay = BS.tone && BS.tone.millisecondsUntilNextBoundary
+      ? BS.tone.millisecondsUntilNextBoundary(now)
+      : BS.date.millisecondsUntilNextBeijingDay(now);
+    var target = now + delay;
+    function onBoundary() {
+      var current = Date.now();
+      if (current < target) {
+        midnightTimer = window.setTimeout(onBoundary, target - current);
+        return;
+      }
+      midnightTimer = null;
+      applyState();
+      scheduleMidnight();
+    }
+    midnightTimer = window.setTimeout(onBoundary, delay);
+  }
+
+  function resumeTimeSensitive() {
+    if (!hasProfile) {
+      return;
+    }
+    applyState();
+    scheduleMidnight();
+  }
+
+  function layout() {
+    var width = window.innerWidth || document.documentElement.clientWidth || 1024;
+    var height = window.innerHeight || document.documentElement.clientHeight || 768;
+    var scale = Math.min(width / 1024, height / 768);
+    elements.stage.style.transform = "translate(-50%, -50%) scale(" + scale + ")";
+  }
+
+  function commit(draft) {
+    var next = BS.util.extend({}, state, draft, {
+      schemaVersion: BS.store.SCHEMA_VERSION,
+      updatedAt: Date.now()
+    });
+    next.location = draft.location
+      ? (BS.store.normalizeLocation(draft.location) || BS.util.extend({}, state.location))
+      : BS.util.extend({}, state.location);
+    next.photo = BS.store.normalizePhoto(draft.photo || state.photo);
+    return BS.store.save(next).then(function (saved) {
+      state = saved;
+      hasProfile = true;
+      applyState();
+      scheduleMidnight();
+      BS.weather.resume();
+      return state;
+    });
+  }
+
+  function restoreProfile(profile) {
+    var next = BS.util.extend({}, BS.store.defaultProfile(), profile, {
+      schemaVersion: BS.store.SCHEMA_VERSION,
+      updatedAt: Date.now()
+    });
+    next.location = BS.store.normalizeLocation(profile.location) || BS.store.normalizeLocation(BS.store.DEFAULT_LOCATION);
+    next.photo = BS.store.normalizePhoto(profile.photo);
+    return BS.store.save(next).then(function (saved) {
+      state = saved;
+      hasProfile = true;
+      applyState();
+      scheduleMidnight();
+      BS.weather.resume(true);
+      return state;
+    });
+  }
+
+  function boot() {
+    cacheElements();
+    layout();
+    window.addEventListener("resize", layout, false);
+    window.addEventListener("orientationchange", function () {
+      layout();
+      window.setTimeout(layout, 120);
+    }, false);
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        clearMidnightTimer();
+      } else {
+        resumeTimeSensitive();
+      }
+    }, false);
+    window.addEventListener("pageshow", resumeTimeSensitive, false);
+    window.addEventListener("focus", resumeTimeSensitive, false);
+    elements.art.addEventListener("load", analyzeArtworkIfNeeded, false);
+    if (elements.buildVersion) {
+      elements.buildVersion.textContent = "构建版本 " + BS.build.version;
+    }
+    BS.settings.init({
+      getState: function () {
+        return state;
+      },
+      hasProfile: function () {
+        return hasProfile;
+      },
+      save: commit,
+      restore: restoreProfile
+    });
+    BS.weather.init({
+      getState: function () {
+        return state;
+      },
+      isProfileReady: function () {
+        return hasProfile;
+      },
+      saveCache: function (cache) {
+        return BS.store.saveWeather(cache);
+      }
+    });
+    BS.pwa.init();
+    BS.store.load().then(function (loaded) {
+      if (loaded) {
+        state = loaded;
+        hasProfile = true;
+        applyState();
+        scheduleMidnight();
+        BS.weather.resume();
+      } else {
+        state = BS.store.defaultProfile();
+        hasProfile = false;
+        applyState();
+        BS.settings.open();
+        BS.weather.reset();
+      }
+    }, function () {
+      state = BS.store.defaultProfile();
+      hasProfile = false;
+      applyState();
+      BS.settings.open();
+      BS.weather.reset();
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot, false);
+  } else {
+    boot();
+  }
+})(window.Babyspace = window.Babyspace || {});
