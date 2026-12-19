@@ -2299,12 +2299,14 @@
 
   var CHECK_INTERVAL = 20 * 60 * 1000;
   var UPDATE_ATTEMPT_KEY = "babyspace-update-attempt";
+  var UPDATE_RETRY_MS = 2 * 60 * 1000;
 
   var supported = typeof navigator !== "undefined" && "serviceWorker" in navigator;
   var registration = null;
   var timer = null;
   var checking = false;
   var pendingReload = false;
+  var pendingTarget = "";
   var reloading = false;
   var hadController = false;
 
@@ -2328,11 +2330,16 @@
 
   function claimUpdateAttempt(version) {
     try {
+      var now = Date.now();
       var previous = window.sessionStorage.getItem(UPDATE_ATTEMPT_KEY);
-      if (previous === version) {
-        return false;
+      if (previous) {
+        var parts = previous.split("|");
+        var elapsed = now - Number(parts[1] || 0);
+        if (parts[0] === version && elapsed >= 0 && elapsed < UPDATE_RETRY_MS) {
+          return false;
+        }
       }
-      window.sessionStorage.setItem(UPDATE_ATTEMPT_KEY, version);
+      window.sessionStorage.setItem(UPDATE_ATTEMPT_KEY, version + "|" + String(now));
       return true;
     } catch (ignore) {
       return true;
@@ -2352,15 +2359,21 @@
   }
 
   function requestUpdateReload(targetVersion) {
+    if (targetVersion) {
+      pendingTarget = targetVersion;
+    }
     if (!canReload()) {
       pendingReload = true;
       return;
     }
-    if (targetVersion && !claimUpdateAttempt(targetVersion)) {
+    var target = targetVersion || pendingTarget;
+    if (target && !claimUpdateAttempt(target)) {
       pendingReload = false;
+      pendingTarget = "";
       return;
     }
     pendingReload = false;
+    pendingTarget = "";
     reloadNow();
   }
 
@@ -2429,7 +2442,10 @@
       done();
       if (data && typeof data.version === "string" && data.version && data.version !== BS.build.version) {
         pendingReload = true;
+        pendingTarget = data.version;
         requestUpdateReload(data.version);
+      } else if (data && data.version === BS.build.version) {
+        clearUpdateAttempt();
       }
     };
     request.onerror = done;
@@ -2447,7 +2463,7 @@
       return;
     }
     if (canReload()) {
-      requestUpdateReload("");
+      requestUpdateReload(pendingTarget);
     }
   }
 
@@ -2515,7 +2531,14 @@
     if (!supported) {
       return;
     }
-    clearUpdateAttempt();
+    try {
+      var raw = window.sessionStorage.getItem(UPDATE_ATTEMPT_KEY);
+      if (raw && raw.split("|")[0] === BS.build.version) {
+        clearUpdateAttempt();
+      }
+    } catch (ignore) {
+      /* session storage is optional */
+    }
     register();
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) {
@@ -3476,7 +3499,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-b97f03f4" };
+  BS.build = { version: "1.0.0-0ea937c4" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
