@@ -1,9 +1,9 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.0.0-ad9534af";
+  var VERSION = "1.0.0-df1029a1";
   var CACHE_NAME = "babyspace-shell-" + VERSION;
-  var PRECACHE = ["./","index.html","app.1e42d61f70.css","app.b602015569.js","assets/field-illustration.jpg?v=1.0.0-ad9534af","assets/fonts/GUST-FONT-LICENSE.txt?v=1.0.0-ad9534af","assets/fonts/OFL-NotoSerifSC.txt?v=1.0.0-ad9534af","assets/fonts/noto-serif-sc-500.woff2?v=1.0.0-ad9534af","assets/fonts/noto-serif-sc-700.woff2?v=1.0.0-ad9534af","assets/fonts/texgyrepagella-bold.otf?v=1.0.0-ad9534af","assets/fonts/texgyrepagella-regular.otf?v=1.0.0-ad9534af","assets/icons/apple-touch-icon-152.png?v=1.0.0-ad9534af","assets/icons/apple-touch-icon-167.png?v=1.0.0-ad9534af","assets/icons/apple-touch-icon-180.png?v=1.0.0-ad9534af","assets/icons/favicon-32.png?v=1.0.0-ad9534af","assets/icons/icon-192.png?v=1.0.0-ad9534af","assets/icons/icon-512.png?v=1.0.0-ad9534af","assets/icons/icon-maskable-512.png?v=1.0.0-ad9534af","manifest.webmanifest"];
+  var PRECACHE = ["./","index.html","app.afe2360816.css","app.27495f7499.js","assets/field-illustration.jpg?v=1.0.0-df1029a1","assets/fonts/GUST-FONT-LICENSE.txt?v=1.0.0-df1029a1","assets/fonts/OFL-NotoSerifSC.txt?v=1.0.0-df1029a1","assets/fonts/noto-serif-sc-500.woff2?v=1.0.0-df1029a1","assets/fonts/noto-serif-sc-700.woff2?v=1.0.0-df1029a1","assets/fonts/texgyrepagella-bold.otf?v=1.0.0-df1029a1","assets/fonts/texgyrepagella-regular.otf?v=1.0.0-df1029a1","assets/icons/apple-touch-icon-152.png?v=1.0.0-df1029a1","assets/icons/apple-touch-icon-167.png?v=1.0.0-df1029a1","assets/icons/apple-touch-icon-180.png?v=1.0.0-df1029a1","assets/icons/favicon-32.png?v=1.0.0-df1029a1","assets/icons/icon-192.png?v=1.0.0-df1029a1","assets/icons/icon-512.png?v=1.0.0-df1029a1","assets/icons/icon-maskable-512.png?v=1.0.0-df1029a1","manifest.webmanifest"];
   var CACHE_PREFIX = "babyspace-shell-";
 
   function scopeUrl(path) {

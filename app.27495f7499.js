@@ -3555,7 +3555,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-ad9534af" };
+  BS.build = { version: "1.0.0-df1029a1" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -3565,9 +3565,11 @@
   var analysis = null;
   var analyzedSrc = "";
   var DAY_FONT_SIZES = { 3: "28.4375rem", 4: "22.5rem", 5: "18.75rem", 6: "15.75rem" };
+  var MAX_STANDALONE_SHORTFALL = 100;
   var lastTouchY = null;
 
   function cacheElements() {
+    elements.viewport = BS.util.byId("viewport");
     elements.stage = BS.util.byId("stage");
     elements.screen = BS.util.byId("screen");
     elements.art = BS.util.byId("artImage");
@@ -3719,11 +3721,38 @@
     scheduleMidnight();
   }
 
+  function inStandaloneMode() {
+    if (window.navigator.standalone === true) {
+      return true;
+    }
+    return !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  }
+
+  function layoutHeight() {
+    var height = window.innerHeight || document.documentElement.clientHeight || 768;
+    if (!inStandaloneMode() || !window.screen) {
+      return height;
+    }
+    var screenWidth = window.screen.width || 0;
+    var screenHeight = window.screen.height || 0;
+    if (!screenWidth || !screenHeight) {
+      return height;
+    }
+    var width = window.innerWidth || document.documentElement.clientWidth || 1024;
+    var fullHeight = width > height ? Math.min(screenWidth, screenHeight) : Math.max(screenWidth, screenHeight);
+    var shortfall = fullHeight - height;
+    if (shortfall > 0 && shortfall <= MAX_STANDALONE_SHORTFALL) {
+      return fullHeight;
+    }
+    return height;
+  }
+
   function layout() {
     var width = window.innerWidth || document.documentElement.clientWidth || 1024;
-    var height = window.innerHeight || document.documentElement.clientHeight || 768;
+    var height = layoutHeight();
     var scale = Math.min(width / 1024, height / 768);
     document.documentElement.style.fontSize = (16 * scale) + "px";
+    elements.viewport.style.height = height + "px";
     elements.stage.style.setProperty("--ui-scale", String(scale));
   }
 
