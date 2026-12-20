@@ -2588,6 +2588,8 @@
   var STATE_KEY = "state";
   var SAVE_INTERVAL_MS = 4000;
   var RETRY_DELAY_MS = 30000;
+  var AUDIO_STALL_TIMEOUT_MS = 30000;
+  var AUDIO_TOTAL_TIMEOUT_MS = 300000;
 
   var elements = {};
   var databasePromise = null;
@@ -2607,6 +2609,8 @@
   var initialized = false;
   var resumeWhenReady = false;
   var audio = null;
+  var transfer = null;
+  var lastTransferError = "";
 
   function freshState() {
     return {
@@ -3006,38 +3010,128 @@
     });
   }
 
-  function fetchAudio(song) {
+  function fetchAudio(song, onProgress) {
     return new Promise(function (resolve, reject) {
       var request = new XMLHttpRequest();
+      var stallTimer = null;
+      function clearStallTimer() {
+        if (stallTimer !== null) {
+          window.clearTimeout(stallTimer);
+          stallTimer = null;
+        }
+      }
+      function armStallTimer() {
+        clearStallTimer();
+        stallTimer = window.setTimeout(function () {
+          stallTimer = null;
+          reject(new Error("stalled"));
+          try {
+            request.abort();
+          } catch (ignore) {}
+        }, AUDIO_STALL_TIMEOUT_MS);
+      }
       try {
         request.open("GET", audioRequestUrl(song), true);
         request.responseType = "arraybuffer";
-        request.timeout = 60000;
+        request.timeout = AUDIO_TOTAL_TIMEOUT_MS;
       } catch (error) {
         reject(error);
         return;
       }
+      request.onprogress = function (event) {
+        armStallTimer();
+        if (typeof onProgress === "function") {
+          onProgress(event.loaded || 0, event.total || song.bytes);
+        }
+      };
       request.onload = function () {
+        clearStallTimer();
         if (request.status !== 200) {
-          reject(new Error("Audio unavailable"));
+          reject(new Error("http-" + request.status));
           return;
         }
         var buffer = request.response;
         if (!buffer || typeof buffer.byteLength !== "number" || buffer.byteLength !== song.bytes) {
-          reject(new Error("Incomplete audio"));
+          reject(new Error("incomplete"));
           return;
         }
         resolve(buffer);
       };
-      request.onerror = request.ontimeout = request.onabort = function () {
-        reject(new Error("Audio unavailable"));
+      request.onerror = function () {
+        clearStallTimer();
+        reject(new Error("network"));
+      };
+      request.ontimeout = function () {
+        clearStallTimer();
+        reject(new Error("timeout"));
+      };
+      request.onabort = function () {
+        clearStallTimer();
+        reject(new Error("aborted"));
       };
       try {
         request.send();
+        armStallTimer();
       } catch (error) {
+        clearStallTimer();
         reject(error);
       }
     });
+  }
+
+  function formatSpeed(bytesPerSecond) {
+    if (!isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
+      return "0 KB/s";
+    }
+    if (bytesPerSecond >= 1048576) {
+      return (bytesPerSecond / 1048576).toFixed(1) + " MB/s";
+    }
+    if (bytesPerSecond >= 1024) {
+      return Math.round(bytesPerSecond / 1024) + " KB/s";
+    }
+    return Math.round(bytesPerSecond) + " B/s";
+  }
+
+  function audioErrorText(error) {
+    var message = error && error.message ? String(error.message) : "";
+    if (message === "stalled") {
+      return "30 秒没有收到数据";
+    }
+    if (message === "timeout") {
+      return "下载超时";
+    }
+    if (message === "network") {
+      return "网络中断";
+    }
+    if (message === "incomplete") {
+      return "收到的文件不完整";
+    }
+    if (message.indexOf("http-") === 0) {
+      return "服务器返回 " + message.slice(5);
+    }
+    return "下载没有完成";
+  }
+
+  function updateTransferProgress(loaded) {
+    if (!transfer) {
+      return;
+    }
+    var nextLoaded = Math.min(transfer.total, Math.max(transfer.loaded, Number(loaded) || 0));
+    if (nextLoaded === transfer.loaded) {
+      return;
+    }
+    transfer.loaded = nextLoaded;
+    var timestamp = now();
+    var elapsed = timestamp - transfer.sampleAt;
+    if (elapsed >= 500) {
+      var instant = (transfer.loaded - transfer.sampleLoaded) * 1000 / elapsed;
+      transfer.bytesPerSecond = transfer.bytesPerSecond > 0
+        ? transfer.bytesPerSecond * 0.35 + instant * 0.65
+        : instant;
+      transfer.sampleAt = timestamp;
+      transfer.sampleLoaded = transfer.loaded;
+      refreshStatusText();
+    }
   }
 
   function clearRetry() {
@@ -3331,6 +3425,7 @@
     }
     var missing = missingSongs();
     if (!missing.length) {
+      lastTransferError = "";
       render();
       return;
     }
@@ -3340,11 +3435,13 @@
       return;
     }
     prefetching = true;
+    lastTransferError = "";
     render();
     var missingIndex = 0;
     function nextMissing() {
       if (missingIndex >= missing.length) {
         prefetching = false;
+        transfer = null;
         render();
         if (missingSongs().length) {
           scheduleRetry();
@@ -3357,17 +3454,35 @@
         nextMissing();
         return;
       }
-      fetchAudio(song).then(function (buffer) {
+      transfer = {
+        song: song,
+        loaded: 0,
+        total: song.bytes,
+        startedAt: now(),
+        sampleAt: now(),
+        sampleLoaded: 0,
+        bytesPerSecond: 0
+      };
+      refreshStatusText();
+      fetchAudio(song, updateTransferProgress).then(function (buffer) {
         return writeValue(AUDIO_STORE, song.sha256, buffer).then(function () {
           audioCache[song.sha256] = {
             url: URL.createObjectURL(new Blob([buffer], { type: "audio/mpeg" })),
             bytes: buffer.byteLength
           };
+          transfer = null;
           afterAudioCached(song);
+          nextMissing();
+        }, function () {
+          transfer = null;
+          lastTransferError = "写入本机失败，可能空间不足";
+          render();
+          nextMissing();
         });
-      }).then(function () {
-        nextMissing();
-      }, function () {
+      }, function (error) {
+        transfer = null;
+        lastTransferError = audioErrorText(error);
+        render();
         nextMissing();
       });
     }
@@ -3425,6 +3540,48 @@
     }
   }
 
+  function statusText() {
+    if (!catalog) {
+      return syncing ? "正在读取曲库…" : "还没有曲库；请联网打开一次 Baby Space。";
+    }
+    var stats = catalogStats();
+    if (stats.ready === stats.total) {
+      return "全部 " + stats.total + " 首都在本机，断网也能播放。";
+    }
+    if (prefetching) {
+      var text = "正在把歌曲存到本机 · 已准备 " + stats.ready + " / " + stats.total;
+      if (transfer) {
+        var percent = transfer.total > 0 ? Math.floor(Math.min(1, transfer.loaded / transfer.total) * 100) : 0;
+        text += " · 《" + transfer.song.title + "》 " + percent + "%";
+        if (transfer.bytesPerSecond > 0) {
+          text += " · " + formatSpeed(transfer.bytesPerSecond);
+        } else if (now() - transfer.startedAt >= 800) {
+          text += " · 0 KB/s";
+        } else {
+          text += " · 正在计算速度…";
+        }
+      }
+      return text;
+    }
+    if (syncing) {
+      return "正在读取曲库…";
+    }
+    if (navigator.onLine === false) {
+      return "已准备 " + stats.ready + " / " + stats.total + " · 其余歌曲联网后会自动准备。";
+    }
+    var waiting = "已准备 " + stats.ready + " / " + stats.total;
+    if (lastTransferError) {
+      waiting += " · 上次失败：" + lastTransferError;
+    }
+    return waiting + " · 30 秒后会自动重试。";
+  }
+
+  function refreshStatusText() {
+    if (panelOpen && elements.status) {
+      elements.status.textContent = statusText();
+    }
+  }
+
   function renderPanel() {
     if (!elements.playlists || !elements.songs) {
       return;
@@ -3437,7 +3594,7 @@
     }
     var current = getCurrentSong();
     if (!catalog) {
-      elements.status.textContent = syncing ? "正在读取曲库…" : "还没有曲库；请联网打开一次 Baby Space。";
+      elements.status.textContent = statusText();
       elements.songs.appendChild(makeElement("p", "music-songs-empty", "歌曲还没有准备好。"));
     } else {
       var browsed = findPlaylistIn(catalog, browsedPlaylistId) || catalog.playlists[0];
@@ -3457,16 +3614,7 @@
           elements.playlists.appendChild(tab);
         })(catalog.playlists[playlistIndex]);
       }
-      var stats = catalogStats();
-      if (stats.ready === stats.total) {
-        elements.status.textContent = "全部 " + stats.total + " 首都在本机，断网也能播放。";
-      } else if (prefetching || syncing) {
-        elements.status.textContent = "正在把歌曲存到本机 · 已准备 " + stats.ready + " / " + stats.total;
-      } else if (navigator.onLine === false) {
-        elements.status.textContent = "已准备 " + stats.ready + " / " + stats.total + " · 其余歌曲联网后会自动准备。";
-      } else {
-        elements.status.textContent = "已准备 " + stats.ready + " / " + stats.total + " · 其余歌曲会继续重试。";
-      }
+      elements.status.textContent = statusText();
       if (!browsed || !browsed.songs.length) {
         elements.songs.appendChild(makeElement("p", "music-songs-empty", "这张歌单还没有可以播放的歌。"));
       } else {
@@ -4724,7 +4872,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-971f7797" };
+  BS.build = { version: "1.0.0-6dbd40a9" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
