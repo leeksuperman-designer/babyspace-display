@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "playlists": [
+    {
+      "id": "lullaby",
+      "name": "摇篮曲",
+      "songs": [
+        {
+          "id": 1,
+          "title": "Lullaby Music Box",
+          "artist": "Thejack288",
+          "file": "lullaby/01.mp3",
+          "sha256": "821ed9103f1235c3692fb40fe6bdd6e1d005a1a0f7f093c77c1141683c156b29",
+          "bytes": 2699199,
+          "source": {
+            "title": "lullaby music box",
+            "page": "https://freesound.org/people/Thejack288/sounds/236813",
+            "license": "CC0 1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "id": 2,
+          "title": "Music Box Lullaby",
+          "artist": "csnmedia",
+          "file": "lullaby/02.mp3",
+          "sha256": "0e2cb4141fbda3ecc25885a6532935a377028345899501c3e812879d13e2cfac",
+          "bytes": 2036355,
+          "source": {
+            "title": "Music box lullaby",
+            "page": "https://freesound.org/people/csnmedia/sounds/381973",
+            "license": "CC0 1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "id": 3,
+          "title": "Music Box Lullaby Clip",
+          "artist": "AudioBitsAndBytes",
+          "file": "lullaby/03.mp3",
+          "sha256": "3bdf5f788a79cb2c30ce4ef51cc0e9ed2b7a6c02fb930b1ef04061ca7c1deffb",
+          "bytes": 1083839,
+          "source": {
+            "title": "Music Box Lullaby Clip",
+            "page": "https://freesound.org/people/AudioBitsAndBytes/sounds/163644",
+            "license": "CC0 1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "id": "music-box",
+      "name": "音乐盒",
+      "songs": [
+        {
+          "id": 1,
+          "title": "Gentle Music Box",
+          "artist": "Yuval",
+          "file": "music-box/01.mp3",
+          "sha256": "00ca06d0afa097fa5a2bfeabcaae1e963e613ac4a796b0e898fcb527c0ff0b1d",
+          "bytes": 2324448,
+          "source": {
+            "title": "gentle music box",
+            "page": "https://freesound.org/people/Yuval/sounds/210799",
+            "license": "CC0 1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "id": 2,
+          "title": "Music Box (Swan Lake)",
+          "artist": "deleted_user_4966198",
+          "file": "music-box/02.mp3",
+          "sha256": "2687a6845de1c5a54cf570e4db2373d739fc1a3bdc9d1947d05529fa4a7aaa92",
+          "bytes": 2389444,
+          "source": {
+            "title": "Music Box (Swan Lake)",
+            "page": "https://freesound.org/people/deleted_user_4966198/sounds/264186",
+            "license": "CC0 1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "id": 3,
+          "title": "Music Box · Brahms Waltz No. 3",
+          "artist": "Flying_Deer_Fx",
+          "file": "music-box/03.mp3",
+          "sha256": "807f39a3420d30efa2d20523411d3c2480ba830ab84b11b009d7bce731e34ff9",
+          "bytes": 1404559,
+          "source": {
+            "title": "Music Box - J. Brahms - Opus 39 - Waltz no 3",
+            "page": "https://freesound.org/people/Flying_Deer_Fx/sounds/369405",
+            "license": "CC0 1.0",
+            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    }
+  ]
+}

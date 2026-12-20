@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="format-detection" content="telephone=no">
   <title>Babyspace · 宝宝成长展示屏</title>
-  <link rel="manifest" href="manifest.webmanifest?v=1.0.0-917864c5">
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=1.0.0-917864c5">
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon-180.png?v=1.0.0-917864c5">
-  <link rel="apple-touch-icon" sizes="167x167" href="assets/icons/apple-touch-icon-167.png?v=1.0.0-917864c5">
-  <link rel="apple-touch-icon" sizes="152x152" href="assets/icons/apple-touch-icon-152.png?v=1.0.0-917864c5">
-  <link rel="stylesheet" href="app.53041e966c.css">
+  <link rel="manifest" href="manifest.webmanifest?v=1.0.0-971f7797">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=1.0.0-971f7797">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon-180.png?v=1.0.0-971f7797">
+  <link rel="apple-touch-icon" sizes="167x167" href="assets/icons/apple-touch-icon-167.png?v=1.0.0-971f7797">
+  <link rel="apple-touch-icon" sizes="152x152" href="assets/icons/apple-touch-icon-152.png?v=1.0.0-971f7797">
+  <link rel="stylesheet" href="app.a639adec8e.css">
 </head>
 <body>
   <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -57,7 +57,7 @@
   <div id="viewport">
     <main id="stage" aria-label="宝宝成长展示屏">
       <section class="screen" id="screen" aria-label="宝宝成长主画面">
-        <img id="artImage" class="art" src="assets/field-illustration.jpg?v=1.0.0-917864c5" alt="清晨的原野里，宝宝和枣红色小马坐在开满野花的草坡上">
+        <img id="artImage" class="art" src="assets/field-illustration.jpg?v=1.0.0-971f7797" alt="清晨的原野里，宝宝和枣红色小马坐在开满野花的草坡上">
         <div class="a-wash" id="toneWash" aria-hidden="true"></div>
 
         <header class="a-top" id="topContent" hidden>
@@ -116,6 +116,26 @@
           </svg>
           <span>设置</span>
         </button>
+
+        <button class="music-entry" id="musicEntry" type="button" aria-haspopup="dialog" aria-controls="musicLayer" hidden>
+          <svg class="music-entry-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 17V5.8l10-2v11.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="6.5" cy="17" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <circle cx="16.5" cy="15.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          </svg>
+          <span>音乐</span>
+        </button>
+
+        <div class="music-bar" id="musicBar" role="group" aria-label="当前音乐" hidden>
+          <span class="music-bar-title" id="musicBarTitle"></span>
+          <button class="music-icon-button music-play-toggle" id="musicBarToggle" type="button" aria-label="播放">
+            <svg class="music-icon music-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.8 5.1L19 12 7.8 18.9z" fill="currentColor"/></svg>
+            <svg class="music-icon music-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 5.2h3.4v13.6H7.4zM13.2 5.2h3.4v13.6h-3.4z" fill="currentColor"/></svg>
+          </button>
+          <button class="music-icon-button" id="musicBarOpen" type="button" aria-label="打开音乐面板">
+            <svg class="music-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h11M8 12h11M8 17h11M4 7h.01M4 12h.01M4 17h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          </button>
+        </div>
       </section>
 
       <div class="settings-layer" id="settingsLayer" hidden>
@@ -252,8 +272,43 @@
           </section>
         </div>
       </div>
+
+      <div class="music-layer" id="musicLayer" hidden>
+        <div class="music-backdrop" id="musicBackdrop"></div>
+        <section class="music-panel" id="musicPanel" role="dialog" aria-modal="true" aria-label="音乐">
+          <div class="music-head">
+            <div>
+              <div class="music-kicker">音乐</div>
+              <h2>想听哪一首？</h2>
+            </div>
+            <button type="button" class="music-close" id="musicClose" aria-label="关闭音乐面板">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div class="music-playlists" id="musicPlaylists" role="group" aria-label="歌单"></div>
+          <p class="music-status" id="musicStatus" aria-live="polite"></p>
+          <div class="music-songs" id="musicSongs" role="group" aria-label="歌曲"></div>
+          <div class="music-now">
+            <p class="music-now-line"><span class="music-now-label">当前</span><span class="music-now-title" id="musicNowTitle">还没有选歌</span></p>
+            <div class="music-controls">
+              <button class="music-control" id="musicPrev" type="button" aria-label="上一首">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.3 5.5L5.6 12l6.7 6.5M19 5.5L12.3 12 19 18.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="music-control music-play-toggle" id="musicPanelToggle" type="button" aria-label="播放">
+                <svg class="music-icon music-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.8 5.1L19 12 7.8 18.9z" fill="currentColor"/></svg>
+                <svg class="music-icon music-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 5.2h3.4v13.6H7.4zM13.2 5.2h3.4v13.6h-3.4z" fill="currentColor"/></svg>
+              </button>
+              <button class="music-control" id="musicNext" type="button" aria-label="下一首">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.7 5.5L18.4 12l-6.7 6.5M5 5.5L11.7 12 5 18.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="music-repeat" id="musicRepeat" type="button" aria-pressed="false">单曲循环</button>
+            </div>
+          </div>
+        </section>
+      </div>
     </main>
   </div>
-  <script src="app.19bd5b39d7.js"></script>
+  <audio id="musicAudio" preload="auto"></audio>
+  <script src="app.6d453fc9b4.js"></script>
 </body>
 </html>

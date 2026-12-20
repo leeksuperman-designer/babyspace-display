@@ -2579,6 +2579,1175 @@
 (function (BS) {
   "use strict";
 
+  var DB_NAME = "babyspace-music";
+  var DB_VERSION = 1;
+  var AUDIO_STORE = "audio";
+  var META_STORE = "meta";
+  var CATALOG_URL = "music/catalog.json";
+  var CATALOG_KEY = "catalog";
+  var STATE_KEY = "state";
+  var SAVE_INTERVAL_MS = 4000;
+  var RETRY_DELAY_MS = 30000;
+
+  var elements = {};
+  var databasePromise = null;
+  var catalog = null;
+  var audioCache = {};
+  var state = freshState();
+  var profileReady = false;
+  var panelOpen = false;
+  var browsedPlaylistId = "";
+  var syncing = false;
+  var prefetching = false;
+  var retryTimer = null;
+  var lastSavedAt = 0;
+  var loadedHash = "";
+  var pendingSeek = null;
+  var lastFocused = null;
+  var initialized = false;
+  var resumeWhenReady = false;
+  var audio = null;
+
+  function freshState() {
+    return {
+      playlistId: "",
+      songId: null,
+      currentTime: 0,
+      repeatOne: false
+    };
+  }
+
+  function noop() {}
+
+  function now() {
+    return (new Date()).getTime();
+  }
+
+  function isPositiveInteger(value) {
+    return typeof value === "number" && isFinite(value) && Math.floor(value) === value && value > 0;
+  }
+
+  function normalizeState(raw) {
+    var result = freshState();
+    if (!raw || typeof raw !== "object") {
+      return result;
+    }
+    if (typeof raw.playlistId === "string") {
+      result.playlistId = raw.playlistId;
+    }
+    var songId = Number(raw.songId);
+    if (isPositiveInteger(songId)) {
+      result.songId = songId;
+    }
+    var time = Number(raw.currentTime);
+    if (typeof time === "number" && isFinite(time) && time > 0) {
+      result.currentTime = time;
+    }
+    result.repeatOne = raw.repeatOne === true;
+    return result;
+  }
+
+  function normalizeCatalog(raw) {
+    if (!raw || raw.schemaVersion !== 1 || !Array.isArray(raw.playlists)) {
+      return null;
+    }
+    var playlists = [];
+    var playlistIds = {};
+    var playlistIndex;
+    var songIndex;
+    for (playlistIndex = 0; playlistIndex < raw.playlists.length; playlistIndex += 1) {
+      var rawPlaylist = raw.playlists[playlistIndex];
+      if (!rawPlaylist || typeof rawPlaylist.id !== "string" || !rawPlaylist.id ||
+        typeof rawPlaylist.name !== "string" || !rawPlaylist.name || !Array.isArray(rawPlaylist.songs)) {
+        return null;
+      }
+      if (playlistIds[rawPlaylist.id]) {
+        return null;
+      }
+      playlistIds[rawPlaylist.id] = true;
+      var songs = [];
+      var songIds = {};
+      for (songIndex = 0; songIndex < rawPlaylist.songs.length; songIndex += 1) {
+        var rawSong = rawPlaylist.songs[songIndex];
+        if (!rawSong || !isPositiveInteger(rawSong.id) || songIds[rawSong.id]) {
+          return null;
+        }
+        songIds[rawSong.id] = true;
+        if (typeof rawSong.title !== "string" || !rawSong.title ||
+          typeof rawSong.artist !== "string" || typeof rawSong.file !== "string" ||
+          !/^[a-z0-9_-]+\/[a-z0-9._-]+\.mp3$/i.test(rawSong.file) || rawSong.file.indexOf("..") >= 0) {
+          return null;
+        }
+        var hash = String(rawSong.sha256 || "").toLowerCase();
+        if (!/^[a-f0-9]{64}$/.test(hash) || typeof rawSong.bytes !== "number" || !isFinite(rawSong.bytes) || rawSong.bytes <= 0) {
+          return null;
+        }
+        songs.push({
+          id: rawSong.id,
+          title: rawSong.title,
+          artist: rawSong.artist,
+          file: rawSong.file,
+          sha256: hash,
+          bytes: rawSong.bytes
+        });
+      }
+      songs.sort(function (left, right) {
+        return left.id - right.id;
+      });
+      playlists.push({ id: rawPlaylist.id, name: rawPlaylist.name, songs: songs });
+    }
+    return { schemaVersion: 1, playlists: playlists };
+  }
+
+  function openDatabase() {
+    if (databasePromise) {
+      return databasePromise;
+    }
+    databasePromise = new Promise(function (resolve, reject) {
+      if (!window.indexedDB) {
+        reject(new Error("IndexedDB unavailable"));
+        return;
+      }
+      var request;
+      try {
+        request = window.indexedDB.open(DB_NAME, DB_VERSION);
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      request.onupgradeneeded = function () {
+        var database = request.result;
+        if (!database.objectStoreNames.contains(AUDIO_STORE)) {
+          database.createObjectStore(AUDIO_STORE);
+        }
+        if (!database.objectStoreNames.contains(META_STORE)) {
+          database.createObjectStore(META_STORE);
+        }
+      };
+      request.onsuccess = function () {
+        resolve(request.result);
+      };
+      request.onerror = function () {
+        reject(request.error || new Error("IndexedDB unavailable"));
+      };
+    });
+    return databasePromise;
+  }
+
+  function readValue(storeName, key) {
+    return openDatabase().then(function (database) {
+      return new Promise(function (resolve, reject) {
+        var transaction;
+        var request;
+        try {
+          transaction = database.transaction(storeName, "readonly");
+          request = transaction.objectStore(storeName).get(key);
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        request.onsuccess = function () {
+          resolve(request.result === undefined ? null : request.result);
+        };
+        request.onerror = function () {
+          reject(request.error || new Error("IndexedDB read failed"));
+        };
+      });
+    });
+  }
+
+  function writeValue(storeName, key, value) {
+    return openDatabase().then(function (database) {
+      return new Promise(function (resolve, reject) {
+        var transaction;
+        try {
+          transaction = database.transaction(storeName, "readwrite");
+          transaction.objectStore(storeName).put(value, key);
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        transaction.oncomplete = function () {
+          resolve();
+        };
+        transaction.onerror = transaction.onabort = function () {
+          reject(transaction.error || new Error("IndexedDB write failed"));
+        };
+      });
+    });
+  }
+
+  function deleteValue(storeName, key) {
+    return openDatabase().then(function (database) {
+      return new Promise(function (resolve, reject) {
+        var transaction;
+        try {
+          transaction = database.transaction(storeName, "readwrite");
+          transaction.objectStore(storeName).delete(key);
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        transaction.oncomplete = function () {
+          resolve();
+        };
+        transaction.onerror = transaction.onabort = function () {
+          reject(transaction.error || new Error("IndexedDB delete failed"));
+        };
+      });
+    });
+  }
+
+  function readStoredAudio() {
+    return openDatabase().then(function (database) {
+      return new Promise(function (resolve) {
+        var result = {};
+        var transaction;
+        var request;
+        try {
+          transaction = database.transaction(AUDIO_STORE, "readonly");
+          request = transaction.objectStore(AUDIO_STORE).openCursor();
+        } catch (error) {
+          resolve(result);
+          return;
+        }
+        request.onsuccess = function () {
+          var cursor = request.result;
+          if (!cursor) {
+            resolve(result);
+            return;
+          }
+          var buffer = cursor.value;
+          if (buffer && typeof buffer.byteLength === "number" && buffer.byteLength > 0) {
+            try {
+              result[String(cursor.key)] = {
+                url: URL.createObjectURL(new Blob([buffer], { type: "audio/mpeg" })),
+                bytes: buffer.byteLength
+              };
+            } catch (ignore) {}
+          }
+          try {
+            cursor.continue();
+          } catch (error) {
+            resolve(result);
+          }
+        };
+        request.onerror = function () {
+          resolve(result);
+        };
+      });
+    });
+  }
+
+  function findPlaylistIn(source, playlistId) {
+    if (!source || typeof playlistId !== "string") {
+      return null;
+    }
+    var index;
+    for (index = 0; index < source.playlists.length; index += 1) {
+      if (source.playlists[index].id === playlistId) {
+        return source.playlists[index];
+      }
+    }
+    return null;
+  }
+
+  function findSongIn(source, playlistId, songId) {
+    var playlist = findPlaylistIn(source, playlistId);
+    if (!playlist || !isPositiveInteger(songId)) {
+      return null;
+    }
+    var index;
+    for (index = 0; index < playlist.songs.length; index += 1) {
+      if (playlist.songs[index].id === songId) {
+        return playlist.songs[index];
+      }
+    }
+    return null;
+  }
+
+  function findSongIndex(playlist, songId) {
+    var index;
+    for (index = 0; index < playlist.songs.length; index += 1) {
+      if (playlist.songs[index].id === songId) {
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  function getCurrentSong() {
+    if (!catalog || state.songId === null) {
+      return null;
+    }
+    return findSongIn(catalog, state.playlistId, state.songId);
+  }
+
+  function catalogStats() {
+    var seen = {};
+    var total = 0;
+    var ready = 0;
+    if (!catalog) {
+      return { total: 0, ready: 0 };
+    }
+    var playlistIndex;
+    var songIndex;
+    for (playlistIndex = 0; playlistIndex < catalog.playlists.length; playlistIndex += 1) {
+      var playlist = catalog.playlists[playlistIndex];
+      for (songIndex = 0; songIndex < playlist.songs.length; songIndex += 1) {
+        var hash = playlist.songs[songIndex].sha256;
+        if (!seen[hash]) {
+          seen[hash] = true;
+          total += 1;
+          if (audioCache[hash]) {
+            ready += 1;
+          }
+        }
+      }
+    }
+    return { total: total, ready: ready };
+  }
+
+  function missingSongs() {
+    var seen = {};
+    var missing = [];
+    if (!catalog) {
+      return missing;
+    }
+    var playlistIndex;
+    var songIndex;
+    for (playlistIndex = 0; playlistIndex < catalog.playlists.length; playlistIndex += 1) {
+      var playlist = catalog.playlists[playlistIndex];
+      for (songIndex = 0; songIndex < playlist.songs.length; songIndex += 1) {
+        var song = playlist.songs[songIndex];
+        if (!seen[song.sha256]) {
+          seen[song.sha256] = true;
+          if (!audioCache[song.sha256]) {
+            missing.push(song);
+          }
+        }
+      }
+    }
+    return missing;
+  }
+
+  function persistSnapshot() {
+    return writeValue(META_STORE, STATE_KEY, {
+      playlistId: state.playlistId,
+      songId: state.songId,
+      currentTime: state.currentTime,
+      repeatOne: state.repeatOne
+    }).then(noop, noop);
+  }
+
+  function capturePosition() {
+    var song = getCurrentSong();
+    if (song && audio && loadedHash === song.sha256 && isFinite(audio.currentTime)) {
+      state.currentTime = audio.currentTime;
+    }
+  }
+
+  function saveProgress(force) {
+    capturePosition();
+    var timestamp = now();
+    if (!force && timestamp - lastSavedAt < SAVE_INTERVAL_MS) {
+      return;
+    }
+    lastSavedAt = timestamp;
+    persistSnapshot();
+  }
+
+  function audioRequestUrl(song) {
+    var parts = song.file.split("/");
+    var index;
+    for (index = 0; index < parts.length; index += 1) {
+      parts[index] = encodeURIComponent(parts[index]);
+    }
+    return "music/" + parts.join("/") + "?v=" + song.sha256;
+  }
+
+  function fetchCatalog() {
+    return new Promise(function (resolve, reject) {
+      var request = new XMLHttpRequest();
+      try {
+        request.open("GET", CATALOG_URL + "?_=" + now(), true);
+        request.timeout = 10000;
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      request.onload = function () {
+        if (request.status !== 200) {
+          reject(new Error("Catalog unavailable"));
+          return;
+        }
+        var parsed;
+        try {
+          parsed = JSON.parse(request.responseText);
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        var normalized = normalizeCatalog(parsed);
+        if (!normalized) {
+          reject(new Error("Invalid catalog"));
+          return;
+        }
+        resolve(normalized);
+      };
+      request.onerror = request.ontimeout = request.onabort = function () {
+        reject(new Error("Catalog unavailable"));
+      };
+      try {
+        request.send();
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  function fetchAudio(song) {
+    return new Promise(function (resolve, reject) {
+      var request = new XMLHttpRequest();
+      try {
+        request.open("GET", audioRequestUrl(song), true);
+        request.responseType = "arraybuffer";
+        request.timeout = 60000;
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      request.onload = function () {
+        if (request.status !== 200) {
+          reject(new Error("Audio unavailable"));
+          return;
+        }
+        var buffer = request.response;
+        if (!buffer || typeof buffer.byteLength !== "number" || buffer.byteLength !== song.bytes) {
+          reject(new Error("Incomplete audio"));
+          return;
+        }
+        resolve(buffer);
+      };
+      request.onerror = request.ontimeout = request.onabort = function () {
+        reject(new Error("Audio unavailable"));
+      };
+      try {
+        request.send();
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  function clearRetry() {
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  }
+
+  function scheduleRetry() {
+    if (retryTimer !== null) {
+      return;
+    }
+    retryTimer = window.setTimeout(function () {
+      retryTimer = null;
+      if (navigator.onLine === false || syncing || prefetching) {
+        scheduleRetry();
+        return;
+      }
+      syncCatalog();
+    }, RETRY_DELAY_MS);
+  }
+
+  function stopAudio() {
+    if (!audio) {
+      return;
+    }
+    try {
+      audio.pause();
+    } catch (ignore) {}
+    try {
+      audio.removeAttribute("src");
+      audio.load();
+    } catch (ignore) {}
+    loadedHash = "";
+    pendingSeek = null;
+  }
+
+  function ensureAudioLoaded() {
+    var song = getCurrentSong();
+    if (!song) {
+      return false;
+    }
+    var cached = audioCache[song.sha256];
+    if (!cached) {
+      return false;
+    }
+    if (loadedHash !== song.sha256) {
+      loadedHash = song.sha256;
+      pendingSeek = state.currentTime > 0 && isFinite(state.currentTime) ? state.currentTime : null;
+      audio.src = cached.url;
+      try {
+        audio.load();
+      } catch (ignore) {}
+      return true;
+    }
+    return false;
+  }
+
+  function attemptPlay() {
+    if (!audio) {
+      return;
+    }
+    var result;
+    try {
+      result = audio.play();
+    } catch (error) {
+      render();
+      return;
+    }
+    if (result && typeof result.then === "function") {
+      result.then(noop, function () {
+        render();
+      });
+    }
+  }
+
+  function togglePlayback() {
+    var song = getCurrentSong();
+    if (!song || !audioCache[song.sha256]) {
+      return;
+    }
+    if (audio.paused) {
+      ensureAudioLoaded();
+      if (audio.ended) {
+        try {
+          audio.currentTime = 0;
+        } catch (ignore) {}
+        state.currentTime = 0;
+        pendingSeek = null;
+      }
+      attemptPlay();
+    } else {
+      audio.pause();
+    }
+    render();
+  }
+
+  function chooseSong(playlistId, songId) {
+    var song = findSongIn(catalog, playlistId, songId);
+    if (!song || !audioCache[song.sha256]) {
+      return;
+    }
+    var sameSong = state.playlistId === playlistId && state.songId === songId;
+    resumeWhenReady = false;
+    if (!sameSong) {
+      state.playlistId = playlistId;
+      state.songId = songId;
+      state.currentTime = 0;
+      if (loadedHash !== song.sha256) {
+        loadedHash = song.sha256;
+        pendingSeek = null;
+        audio.src = audioCache[song.sha256].url;
+      }
+    } else if (loadedHash !== song.sha256) {
+      loadedHash = song.sha256;
+      pendingSeek = state.currentTime > 0 ? state.currentTime : null;
+      audio.src = audioCache[song.sha256].url;
+    }
+    if (audio.ended) {
+      try {
+        audio.currentTime = 0;
+      } catch (ignore) {}
+      state.currentTime = 0;
+      pendingSeek = null;
+    }
+    attemptPlay();
+    render();
+    closePanel(false);
+    persistSnapshot();
+  }
+
+  function advanceSong(direction) {
+    var current = getCurrentSong();
+    var playlist = findPlaylistIn(catalog, state.playlistId);
+    if (!current || !playlist) {
+      return;
+    }
+    var index = findSongIndex(playlist, current.id);
+    if (index < 0) {
+      return;
+    }
+    var next = playlist.songs[(index + direction + playlist.songs.length) % playlist.songs.length];
+    state.songId = next.id;
+    state.currentTime = 0;
+    browsedPlaylistId = playlist.id;
+    resumeWhenReady = false;
+    if (audioCache[next.sha256]) {
+      if (loadedHash !== next.sha256) {
+        loadedHash = next.sha256;
+        pendingSeek = null;
+        audio.src = audioCache[next.sha256].url;
+      } else {
+        try {
+          audio.currentTime = 0;
+        } catch (ignore) {}
+      }
+      attemptPlay();
+    } else {
+      stopAudio();
+    }
+    render();
+    persistSnapshot();
+  }
+
+  function handleEnded() {
+    if (state.repeatOne) {
+      state.currentTime = 0;
+      pendingSeek = null;
+      try {
+        audio.currentTime = 0;
+      } catch (ignore) {}
+      attemptPlay();
+      render();
+      persistSnapshot();
+      return;
+    }
+    advanceSong(1);
+  }
+
+  function fallbackSong(previousCatalog, oldSong) {
+    var previousPlaylist = findPlaylistIn(previousCatalog, state.playlistId);
+    if (!previousPlaylist) {
+      return null;
+    }
+    var oldIndex = findSongIndex(previousPlaylist, oldSong.id);
+    if (oldIndex < 0) {
+      return null;
+    }
+    var step;
+    for (step = 1; step < previousPlaylist.songs.length; step += 1) {
+      var candidate = previousPlaylist.songs[(oldIndex + step) % previousPlaylist.songs.length];
+      var survivor = findSongIn(catalog, previousPlaylist.id, candidate.id);
+      if (survivor) {
+        return survivor;
+      }
+    }
+    return null;
+  }
+
+  function applyCatalog(freshCatalog) {
+    var previousCatalog = catalog;
+    var wasPlaying = Boolean(audio && loadedHash && !audio.paused);
+    catalog = freshCatalog;
+    var stateChanged = false;
+    var oldSong = null;
+    var newSong = null;
+    if (state.songId !== null) {
+      oldSong = previousCatalog ? findSongIn(previousCatalog, state.playlistId, state.songId) : null;
+      newSong = findSongIn(catalog, state.playlistId, state.songId);
+      if (oldSong && !newSong) {
+        var fallback = fallbackSong(previousCatalog, oldSong);
+        stateChanged = true;
+        if (fallback) {
+          state.songId = fallback.id;
+          state.currentTime = 0;
+        } else {
+          state.playlistId = "";
+          state.songId = null;
+          state.currentTime = 0;
+        }
+      } else if (!oldSong && !newSong) {
+        stateChanged = true;
+        state.playlistId = "";
+        state.songId = null;
+        state.currentTime = 0;
+      } else if (oldSong && newSong && oldSong.sha256 !== newSong.sha256) {
+        stateChanged = true;
+        state.currentTime = 0;
+      }
+    }
+    var currentAfter = getCurrentSong();
+    var currentHash = currentAfter ? currentAfter.sha256 : "";
+    if (loadedHash && loadedHash !== currentHash) {
+      stopAudio();
+      if (wasPlaying && currentAfter) {
+        resumeWhenReady = true;
+      }
+    } else if (!currentAfter && loadedHash) {
+      stopAudio();
+    }
+    var referencedHashes = {};
+    var playlistIndex;
+    var songIndex;
+    for (playlistIndex = 0; playlistIndex < catalog.playlists.length; playlistIndex += 1) {
+      var playlist = catalog.playlists[playlistIndex];
+      for (songIndex = 0; songIndex < playlist.songs.length; songIndex += 1) {
+        referencedHashes[playlist.songs[songIndex].sha256] = true;
+      }
+    }
+    var cachedHashes = Object.keys(audioCache);
+    var hashIndex;
+    for (hashIndex = 0; hashIndex < cachedHashes.length; hashIndex += 1) {
+      var hash = cachedHashes[hashIndex];
+      if (!referencedHashes[hash]) {
+        try {
+          URL.revokeObjectURL(audioCache[hash].url);
+        } catch (ignore) {}
+        delete audioCache[hash];
+        deleteValue(AUDIO_STORE, hash).then(noop, noop);
+      }
+    }
+    writeValue(META_STORE, CATALOG_KEY, catalog).then(noop, noop);
+    if (stateChanged) {
+      persistSnapshot();
+    }
+    ensureAudioLoaded();
+    if (resumeWhenReady && currentAfter && audioCache[currentAfter.sha256]) {
+      resumeWhenReady = false;
+      attemptPlay();
+    }
+    render();
+  }
+
+  function afterAudioCached(song) {
+    render();
+    var current = getCurrentSong();
+    if (!current || current.sha256 !== song.sha256) {
+      return;
+    }
+    ensureAudioLoaded();
+    if (resumeWhenReady) {
+      resumeWhenReady = false;
+      attemptPlay();
+    }
+  }
+
+  function startPrefetch() {
+    if (prefetching || !catalog) {
+      return;
+    }
+    var missing = missingSongs();
+    if (!missing.length) {
+      render();
+      return;
+    }
+    if (navigator.onLine === false) {
+      render();
+      scheduleRetry();
+      return;
+    }
+    prefetching = true;
+    render();
+    var missingIndex = 0;
+    function nextMissing() {
+      if (missingIndex >= missing.length) {
+        prefetching = false;
+        render();
+        if (missingSongs().length) {
+          scheduleRetry();
+        }
+        return;
+      }
+      var song = missing[missingIndex];
+      missingIndex += 1;
+      if (audioCache[song.sha256]) {
+        nextMissing();
+        return;
+      }
+      fetchAudio(song).then(function (buffer) {
+        return writeValue(AUDIO_STORE, song.sha256, buffer).then(function () {
+          audioCache[song.sha256] = {
+            url: URL.createObjectURL(new Blob([buffer], { type: "audio/mpeg" })),
+            bytes: buffer.byteLength
+          };
+          afterAudioCached(song);
+        });
+      }).then(function () {
+        nextMissing();
+      }, function () {
+        nextMissing();
+      });
+    }
+    nextMissing();
+  }
+
+  function syncCatalog() {
+    if (syncing || prefetching) {
+      return;
+    }
+    if (navigator.onLine === false) {
+      render();
+      return;
+    }
+    syncing = true;
+    render();
+    fetchCatalog().then(function (freshCatalog) {
+      syncing = false;
+      applyCatalog(freshCatalog);
+      startPrefetch();
+    }, function () {
+      syncing = false;
+      render();
+      scheduleRetry();
+    });
+  }
+
+  function makeElement(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined) {
+      node.textContent = text;
+    }
+    return node;
+  }
+
+  function setToggleState(button, playing, disabled) {
+    if (!button) {
+      return;
+    }
+    button.disabled = Boolean(disabled);
+    if (disabled) {
+      button.classList.remove("is-playing");
+      button.setAttribute("aria-label", "播放");
+      return;
+    }
+    if (playing) {
+      button.classList.add("is-playing");
+      button.setAttribute("aria-label", "暂停");
+    } else {
+      button.classList.remove("is-playing");
+      button.setAttribute("aria-label", "播放");
+    }
+  }
+
+  function renderPanel() {
+    if (!elements.playlists || !elements.songs) {
+      return;
+    }
+    while (elements.playlists.firstChild) {
+      elements.playlists.removeChild(elements.playlists.firstChild);
+    }
+    while (elements.songs.firstChild) {
+      elements.songs.removeChild(elements.songs.firstChild);
+    }
+    var current = getCurrentSong();
+    if (!catalog) {
+      elements.status.textContent = syncing ? "正在读取曲库…" : "还没有曲库；请联网打开一次 Baby Space。";
+      elements.songs.appendChild(makeElement("p", "music-songs-empty", "歌曲还没有准备好。"));
+    } else {
+      var browsed = findPlaylistIn(catalog, browsedPlaylistId) || catalog.playlists[0];
+      if (browsed) {
+        browsedPlaylistId = browsed.id;
+      }
+      var playlistIndex;
+      for (playlistIndex = 0; playlistIndex < catalog.playlists.length; playlistIndex += 1) {
+        (function (playlist) {
+          var tab = makeElement("button", "music-playlist-tab", playlist.name);
+          tab.type = "button";
+          tab.setAttribute("aria-pressed", browsed && playlist.id === browsed.id ? "true" : "false");
+          tab.addEventListener("click", function () {
+            browsedPlaylistId = playlist.id;
+            renderPanel();
+          }, false);
+          elements.playlists.appendChild(tab);
+        })(catalog.playlists[playlistIndex]);
+      }
+      var stats = catalogStats();
+      if (stats.ready === stats.total) {
+        elements.status.textContent = "全部 " + stats.total + " 首都在本机，断网也能播放。";
+      } else if (prefetching || syncing) {
+        elements.status.textContent = "正在把歌曲存到本机 · 已准备 " + stats.ready + " / " + stats.total;
+      } else if (navigator.onLine === false) {
+        elements.status.textContent = "已准备 " + stats.ready + " / " + stats.total + " · 其余歌曲联网后会自动准备。";
+      } else {
+        elements.status.textContent = "已准备 " + stats.ready + " / " + stats.total + " · 其余歌曲会继续重试。";
+      }
+      if (!browsed || !browsed.songs.length) {
+        elements.songs.appendChild(makeElement("p", "music-songs-empty", "这张歌单还没有可以播放的歌。"));
+      } else {
+        var songIndex;
+        for (songIndex = 0; songIndex < browsed.songs.length; songIndex += 1) {
+          (function (playlist, song, position) {
+            var cached = Boolean(audioCache[song.sha256]);
+            var row = makeElement("button", "music-song");
+            row.type = "button";
+            row.disabled = !cached;
+            if (current && state.playlistId === playlist.id && state.songId === song.id) {
+              row.setAttribute("aria-current", "true");
+            }
+            row.appendChild(makeElement("span", "music-song-index", String(position + 1)));
+            var main = makeElement("span", "music-song-main");
+            main.appendChild(makeElement("span", "music-song-title", song.title));
+            main.appendChild(makeElement("span", "music-song-artist", song.artist));
+            row.appendChild(main);
+            row.appendChild(makeElement("span", "music-song-state", cached ? "已在本机" : "准备中"));
+            if (cached) {
+              row.addEventListener("click", function () {
+                chooseSong(playlist.id, song.id);
+              }, false);
+            }
+            elements.songs.appendChild(row);
+          })(browsed, browsed.songs[songIndex], songIndex);
+        }
+      }
+    }
+    elements.nowTitle.textContent = current ? current.title : "还没有选歌";
+    var hasPlayableCurrent = Boolean(current && audioCache[current.sha256]);
+    elements.prev.disabled = !hasPlayableCurrent;
+    elements.next.disabled = !hasPlayableCurrent;
+    setToggleState(elements.panelToggle, hasPlayableCurrent && !audio.paused, !hasPlayableCurrent);
+    elements.repeat.setAttribute("aria-pressed", state.repeatOne ? "true" : "false");
+  }
+
+  function render() {
+    if (!elements.entry || !elements.bar) {
+      return;
+    }
+    var current = getCurrentSong();
+    var playable = Boolean(current && audioCache[current.sha256]);
+    var showBar = Boolean(profileReady && playable);
+    elements.entry.hidden = !profileReady || showBar;
+    elements.bar.hidden = !showBar;
+    if (showBar) {
+      elements.barTitle.textContent = current.title;
+    }
+    setToggleState(elements.barToggle, showBar && !audio.paused, !showBar);
+    renderPanel();
+  }
+
+  function openPanel() {
+    if (!profileReady || panelOpen) {
+      return;
+    }
+    lastFocused = document.activeElement;
+    var current = getCurrentSong();
+    if (current) {
+      browsedPlaylistId = state.playlistId;
+    } else if (!findPlaylistIn(catalog, browsedPlaylistId) && catalog && catalog.playlists[0]) {
+      browsedPlaylistId = catalog.playlists[0].id;
+    }
+    panelOpen = true;
+    elements.layer.hidden = false;
+    render();
+    var focusTarget = elements.playlists.querySelector("button") || elements.close;
+    if (focusTarget) {
+      try {
+        focusTarget.focus();
+      } catch (ignore) {}
+    }
+  }
+
+  function closePanel(restoreFocus) {
+    if (!panelOpen) {
+      return;
+    }
+    panelOpen = false;
+    elements.layer.hidden = true;
+    if (restoreFocus) {
+      var target = lastFocused && typeof lastFocused.focus === "function" ? lastFocused : elements.entry;
+      if (target && !target.hidden) {
+        try {
+          target.focus();
+        } catch (ignore) {}
+      }
+    }
+  }
+
+  function toggleRepeat() {
+    state.repeatOne = !state.repeatOne;
+    render();
+    persistSnapshot();
+  }
+
+  function handleLoadedMetadata() {
+    if (pendingSeek === null) {
+      return;
+    }
+    var target = pendingSeek;
+    pendingSeek = null;
+    if (!isFinite(target) || target <= 0) {
+      return;
+    }
+    var duration = isFinite(audio.duration) ? audio.duration : 0;
+    if (duration > 0 && target >= duration - 0.05) {
+      target = 0;
+    }
+    try {
+      audio.currentTime = target;
+      state.currentTime = audio.currentTime;
+    } catch (ignore) {}
+  }
+
+  function isEditableTarget(target) {
+    if (!target) {
+      return false;
+    }
+    var tagName = String(target.tagName || "").toUpperCase();
+    return tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT" || target.isContentEditable === true;
+  }
+
+  function onKeyDown(event) {
+    if (!panelOpen || event.isComposing || isEditableTarget(event.target)) {
+      return;
+    }
+    var key = event.key || "";
+    if (key === "Escape" || event.keyCode === 27) {
+      event.preventDefault();
+      closePanel(true);
+    }
+  }
+
+  function cacheElements() {
+    elements.entry = BS.util.byId("musicEntry");
+    elements.bar = BS.util.byId("musicBar");
+    elements.barTitle = BS.util.byId("musicBarTitle");
+    elements.barToggle = BS.util.byId("musicBarToggle");
+    elements.barOpen = BS.util.byId("musicBarOpen");
+    elements.layer = BS.util.byId("musicLayer");
+    elements.backdrop = BS.util.byId("musicBackdrop");
+    elements.panel = BS.util.byId("musicPanel");
+    elements.close = BS.util.byId("musicClose");
+    elements.playlists = BS.util.byId("musicPlaylists");
+    elements.status = BS.util.byId("musicStatus");
+    elements.songs = BS.util.byId("musicSongs");
+    elements.nowTitle = BS.util.byId("musicNowTitle");
+    elements.prev = BS.util.byId("musicPrev");
+    elements.next = BS.util.byId("musicNext");
+    elements.panelToggle = BS.util.byId("musicPanelToggle");
+    elements.repeat = BS.util.byId("musicRepeat");
+    audio = BS.util.byId("musicAudio");
+  }
+
+  function bindEvents() {
+    elements.entry.addEventListener("click", openPanel, false);
+    elements.barOpen.addEventListener("click", openPanel, false);
+    elements.barToggle.addEventListener("click", togglePlayback, false);
+    elements.panelToggle.addEventListener("click", togglePlayback, false);
+    elements.prev.addEventListener("click", function () {
+      advanceSong(-1);
+    }, false);
+    elements.next.addEventListener("click", function () {
+      advanceSong(1);
+    }, false);
+    elements.repeat.addEventListener("click", toggleRepeat, false);
+    elements.close.addEventListener("click", function () {
+      closePanel(true);
+    }, false);
+    elements.backdrop.addEventListener("click", function () {
+      closePanel(true);
+    }, false);
+    document.addEventListener("keydown", onKeyDown, false);
+    audio.addEventListener("loadedmetadata", handleLoadedMetadata, false);
+    audio.addEventListener("play", function () {
+      render();
+    }, false);
+    audio.addEventListener("playing", function () {
+      render();
+    }, false);
+    audio.addEventListener("pause", function () {
+      saveProgress(true);
+      render();
+    }, false);
+    audio.addEventListener("ended", function () {
+      handleEnded();
+    }, false);
+    audio.addEventListener("error", function () {
+      render();
+    }, false);
+    audio.addEventListener("timeupdate", function () {
+      saveProgress(false);
+    }, false);
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        saveProgress(true);
+      } else if (navigator.onLine !== false) {
+        clearRetry();
+        syncCatalog();
+      }
+    }, false);
+    window.addEventListener("pagehide", function () {
+      saveProgress(true);
+    }, false);
+    window.addEventListener("online", function () {
+      clearRetry();
+      syncCatalog();
+    }, false);
+  }
+
+  function initializeData() {
+    var catalogRequest = readValue(META_STORE, CATALOG_KEY).then(function (raw) {
+      return normalizeCatalog(raw);
+    }, function () {
+      return null;
+    });
+    var stateRequest = readValue(META_STORE, STATE_KEY).then(function (raw) {
+      return normalizeState(raw);
+    }, function () {
+      return freshState();
+    });
+    var audioRequest = readStoredAudio().then(function (stored) {
+      return stored;
+    }, function () {
+      return {};
+    });
+    Promise.all([catalogRequest, stateRequest, audioRequest]).then(function (values) {
+      catalog = values[0];
+      state = values[1] || freshState();
+      audioCache = values[2] || {};
+      var current = getCurrentSong();
+      if (!current || !audioCache[current.sha256]) {
+        if (state.songId !== null) {
+          state.playlistId = "";
+          state.songId = null;
+          state.currentTime = 0;
+        }
+      }
+      browsedPlaylistId = state.playlistId || (catalog && catalog.playlists[0] ? catalog.playlists[0].id : "");
+      ensureAudioLoaded();
+      render();
+      if (navigator.onLine !== false) {
+        syncCatalog();
+      } else {
+        scheduleRetry();
+      }
+    }, function () {
+      render();
+    });
+  }
+
+  function init() {
+    if (initialized) {
+      return;
+    }
+    initialized = true;
+    cacheElements();
+    bindEvents();
+    initializeData();
+  }
+
+  function setProfileReady(value) {
+    var nextValue = Boolean(value);
+    if (profileReady === nextValue) {
+      return;
+    }
+    profileReady = nextValue;
+    render();
+  }
+
+  BS.music = {
+    init: init,
+    setProfileReady: setProfileReady
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
   var handlers = null;
   var elements = {};
   var isOpen = false;
@@ -3555,7 +4724,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-917864c5" };
+  BS.build = { version: "1.0.0-971f7797" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -3608,6 +4777,9 @@
     renderArtwork();
     analyzeArtworkIfNeeded();
     updateTone();
+    if (BS.music && BS.music.setProfileReady) {
+      BS.music.setProfileReady(hasProfile);
+    }
   }
 
   function renderArtwork() {
@@ -3897,6 +5069,9 @@
         return BS.store.saveWeather(cache);
       }
     });
+    if (BS.music) {
+      BS.music.init();
+    }
     BS.pwa.init();
     BS.store.load().then(function (loaded) {
       if (loaded) {
