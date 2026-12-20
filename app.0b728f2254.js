@@ -4872,7 +4872,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-6dbd40a9" };
+  BS.build = { version: "1.0.0-8c471e41" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
