@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Babyspace Pagella";
-  src: url("assets/fonts/texgyrepagella-regular.otf?v=1.0.0-acbfcaf2") format("opentype");
+  src: url("assets/fonts/texgyrepagella-regular.otf?v=1.0.0-0aa441c2") format("opentype");
   font-style: normal;
   font-weight: 400;
   font-display: swap;
@@ -8,7 +8,7 @@
 
 @font-face {
   font-family: "Babyspace Pagella";
-  src: url("assets/fonts/texgyrepagella-bold.otf?v=1.0.0-acbfcaf2") format("opentype");
+  src: url("assets/fonts/texgyrepagella-bold.otf?v=1.0.0-0aa441c2") format("opentype");
   font-style: normal;
   font-weight: 700;
   font-display: swap;
@@ -16,7 +16,7 @@
 
 @font-face {
   font-family: "Noto Serif SC";
-  src: url("assets/fonts/noto-serif-sc-500.woff2?v=1.0.0-acbfcaf2") format("woff2");
+  src: url("assets/fonts/noto-serif-sc-500.woff2?v=1.0.0-0aa441c2") format("woff2");
   font-style: normal;
   font-weight: 500;
   font-display: swap;
@@ -24,7 +24,7 @@
 
 @font-face {
   font-family: "Noto Serif SC";
-  src: url("assets/fonts/noto-serif-sc-700.woff2?v=1.0.0-acbfcaf2") format("woff2");
+  src: url("assets/fonts/noto-serif-sc-700.woff2?v=1.0.0-0aa441c2") format("woff2");
   font-style: normal;
   font-weight: 700;
   font-display: swap;
@@ -2054,7 +2054,7 @@ svg {
 
 @keyframes wa-breathe {
   from {
-    opacity: 0.48;
+    opacity: 0.58;
     -webkit-transform: translate3d(0, 0.35rem, 0);
     transform: translate3d(0, 0.35rem, 0);
   }
@@ -2279,6 +2279,7 @@ button:not(:disabled):active {
   --wa-cloud-b-mid: rgba(243, 239, 225, 0.17);
   --wa-cloud-b-zero: rgba(243, 239, 225, 0);
   position: absolute;
+  z-index: 4;
   top: 0;
   right: 0;
   bottom: 0;
@@ -2286,10 +2287,10 @@ button:not(:disabled):active {
   overflow: hidden;
   pointer-events: none;
   -webkit-mask-image:
-    radial-gradient(ellipse 6rem 15.75rem at calc(100% - 7.5rem) 24rem, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.78) 42%, rgba(0, 0, 0, 0.28) 76%, rgba(0, 0, 0, 0) 100%),
+    radial-gradient(ellipse 6rem 16.5rem at calc(100% - 7.5rem) 22rem, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.78) 42%, rgba(0, 0, 0, 0.28) 76%, rgba(0, 0, 0, 0) 100%),
     radial-gradient(ellipse 28rem 3.3rem at 50% 36.4rem, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.62) 42%, rgba(0, 0, 0, 0.22) 78%, rgba(0, 0, 0, 0) 100%);
   mask-image:
-    radial-gradient(ellipse 6rem 15.75rem at calc(100% - 7.5rem) 24rem, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.78) 42%, rgba(0, 0, 0, 0.28) 76%, rgba(0, 0, 0, 0) 100%),
+    radial-gradient(ellipse 6rem 16.5rem at calc(100% - 7.5rem) 22rem, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.78) 42%, rgba(0, 0, 0, 0.28) 76%, rgba(0, 0, 0, 0) 100%),
     radial-gradient(ellipse 28rem 3.3rem at 50% 36.4rem, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.62) 42%, rgba(0, 0, 0, 0.22) 78%, rgba(0, 0, 0, 0) 100%);
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
@@ -2316,15 +2317,16 @@ button:not(:disabled):active {
   bottom: 0;
   left: 0;
   background-image:
-    radial-gradient(ellipse 36% 43% at 80% 37%, rgba(255, 236, 168, 0.52) 0%, rgba(255, 226, 148, 0.3) 45%, rgba(255, 226, 148, 0) 78%),
-    radial-gradient(ellipse 26% 30% at 92% 26%, rgba(255, 247, 208, 0.42) 0%, rgba(255, 247, 208, 0) 76%);
+    radial-gradient(ellipse 20% 22% at 84% 34%, rgba(255, 252, 228, 0.78) 0%, rgba(255, 244, 180, 0.36) 48%, rgba(255, 244, 180, 0) 100%),
+    radial-gradient(ellipse 38% 44% at 79% 37%, rgba(255, 233, 155, 0.8) 0%, rgba(255, 218, 120, 0.48) 44%, rgba(255, 218, 120, 0) 80%),
+    radial-gradient(ellipse 27% 31% at 91% 25%, rgba(255, 248, 208, 0.65) 0%, rgba(255, 248, 208, 0) 78%);
   background-repeat: no-repeat;
 }
 
 .weather-ambience[data-kind="partly"] .wa-light {
   background-image:
-    radial-gradient(ellipse 34% 38% at 82% 36%, rgba(255, 238, 182, 0.36) 0%, rgba(255, 232, 164, 0.2) 42%, rgba(255, 232, 164, 0) 78%),
-    radial-gradient(ellipse 24% 26% at 92% 27%, rgba(255, 247, 214, 0.32) 0%, rgba(255, 247, 214, 0) 76%);
+    radial-gradient(ellipse 34% 38% at 82% 36%, rgba(255, 238, 182, 0.64) 0%, rgba(255, 232, 164, 0.36) 42%, rgba(255, 232, 164, 0) 80%),
+    radial-gradient(ellipse 24% 26% at 92% 27%, rgba(255, 247, 214, 0.55) 0%, rgba(255, 247, 214, 0) 78%);
 }
 
 .wa-cloud-a,
@@ -2360,18 +2362,31 @@ button:not(:disabled):active {
   animation: wa-cloud-b 62s ease-in-out infinite alternate;
 }
 
-.weather-ambience[data-kind="partly"] .wa-cloud-a {
+.weather-ambience[data-kind="partly"] .wa-cloud-a,
+.weather-ambience[data-kind="partly"] .wa-cloud-b {
   display: block;
+}
+
+.weather-ambience[data-kind="partly"] .wa-cloud-a {
+  --wa-cloud-a-hi: rgba(255, 250, 232, 0.66);
+  --wa-cloud-a-mid: rgba(250, 241, 218, 0.4);
+  --wa-cloud-a-zero: rgba(250, 241, 218, 0);
+}
+
+.weather-ambience[data-kind="partly"] .wa-cloud-b {
+  --wa-cloud-b-hi: rgba(122, 148, 158, 0.34);
+  --wa-cloud-b-mid: rgba(122, 148, 158, 0.18);
+  --wa-cloud-b-zero: rgba(122, 148, 158, 0);
 }
 
 .weather-ambience[data-kind="overcast"] .wa-cloud-a,
 .weather-ambience[data-kind="overcast"] .wa-cloud-b {
   display: block;
-  --wa-cloud-a-hi: rgba(211, 223, 227, 0.52);
-  --wa-cloud-a-mid: rgba(202, 215, 220, 0.32);
+  --wa-cloud-a-hi: rgba(211, 223, 227, 0.66);
+  --wa-cloud-a-mid: rgba(202, 215, 220, 0.42);
   --wa-cloud-a-zero: rgba(202, 215, 220, 0);
-  --wa-cloud-b-hi: rgba(222, 231, 232, 0.44);
-  --wa-cloud-b-mid: rgba(204, 218, 222, 0.28);
+  --wa-cloud-b-hi: rgba(222, 231, 232, 0.56);
+  --wa-cloud-b-mid: rgba(204, 218, 222, 0.36);
   --wa-cloud-b-zero: rgba(204, 218, 222, 0);
 }
 
@@ -2386,9 +2401,9 @@ button:not(:disabled):active {
   top: 24rem;
   height: 10rem;
   background-image:
-    radial-gradient(ellipse 31% 48% at 24% 50%, rgba(248, 247, 239, 0.52) 0%, rgba(248, 247, 239, 0.26) 42%, rgba(248, 247, 239, 0) 78%),
-    radial-gradient(ellipse 28% 42% at 56% 54%, rgba(248, 247, 239, 0.46) 0%, rgba(248, 247, 239, 0.22) 42%, rgba(248, 247, 239, 0) 78%),
-    radial-gradient(ellipse 24% 38% at 84% 46%, rgba(248, 247, 239, 0.38) 0%, rgba(248, 247, 239, 0) 76%);
+    radial-gradient(ellipse 31% 48% at 24% 50%, rgba(248, 247, 239, 0.68) 0%, rgba(248, 247, 239, 0.36) 42%, rgba(248, 247, 239, 0) 78%),
+    radial-gradient(ellipse 28% 42% at 56% 54%, rgba(248, 247, 239, 0.6) 0%, rgba(248, 247, 239, 0.3) 42%, rgba(248, 247, 239, 0) 78%),
+    radial-gradient(ellipse 24% 38% at 84% 46%, rgba(248, 247, 239, 0.5) 0%, rgba(248, 247, 239, 0) 76%);
   -webkit-animation: wa-mist-a 32s ease-in-out infinite alternate;
   animation: wa-mist-a 32s ease-in-out infinite alternate;
 }
@@ -2397,9 +2412,9 @@ button:not(:disabled):active {
   top: 31.5rem;
   height: 9rem;
   background-image:
-    radial-gradient(ellipse 32% 44% at 18% 52%, rgba(246, 246, 236, 0.42) 0%, rgba(246, 246, 236, 0.2) 44%, rgba(246, 246, 236, 0) 80%),
-    radial-gradient(ellipse 28% 48% at 52% 48%, rgba(246, 246, 236, 0.4) 0%, rgba(246, 246, 236, 0.2) 44%, rgba(246, 246, 236, 0) 80%),
-    radial-gradient(ellipse 25% 40% at 82% 54%, rgba(246, 246, 236, 0.34) 0%, rgba(246, 246, 236, 0) 78%);
+    radial-gradient(ellipse 32% 44% at 18% 52%, rgba(246, 246, 236, 0.56) 0%, rgba(246, 246, 236, 0.28) 44%, rgba(246, 246, 236, 0) 80%),
+    radial-gradient(ellipse 28% 48% at 52% 48%, rgba(246, 246, 236, 0.52) 0%, rgba(246, 246, 236, 0.28) 44%, rgba(246, 246, 236, 0) 80%),
+    radial-gradient(ellipse 25% 40% at 82% 54%, rgba(246, 246, 236, 0.46) 0%, rgba(246, 246, 236, 0) 78%);
   -webkit-animation: wa-mist-b 44s ease-in-out infinite alternate;
   animation: wa-mist-b 44s ease-in-out infinite alternate;
 }
@@ -2483,7 +2498,7 @@ button:not(:disabled):active {
     radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.92) 0, rgba(255, 255, 255, 0.82) 0.11rem, rgba(255, 255, 255, 0) 0.27rem),
     radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.96) 0, rgba(255, 255, 255, 0.88) 0.19rem, rgba(177, 205, 219, 0.44) 0.26rem, rgba(177, 205, 219, 0) 0.41rem),
     radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.88) 0, rgba(255, 255, 255, 0.76) 0.095rem, rgba(255, 255, 255, 0) 0.24rem);
-  background-size: 4.5rem 16rem, 6.5rem 16rem, 9rem 16rem, 12rem 16rem;
+  background-size: 3.8rem 16rem, 5.5rem 16rem, 7.5rem 16rem, 10rem 16rem;
   background-position: 1rem 2rem, 5rem 7rem, 9rem 3rem, 14rem 11rem;
   -webkit-animation: wa-snow-a 19s linear infinite;
   animation: wa-snow-a 19s linear infinite;
@@ -2496,7 +2511,7 @@ button:not(:disabled):active {
     radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.9) 0, rgba(255, 255, 255, 0.8) 0.11rem, rgba(255, 255, 255, 0) 0.26rem),
     radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.88) 0, rgba(255, 255, 255, 0.8) 0.15rem, rgba(173, 202, 217, 0.42) 0.21rem, rgba(173, 202, 217, 0) 0.34rem),
     radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.84) 0, rgba(255, 255, 255, 0.74) 0.085rem, rgba(255, 255, 255, 0) 0.22rem);
-  background-size: 5.5rem 24rem, 7.5rem 24rem, 10rem 24rem;
+  background-size: 4.5rem 24rem, 6.5rem 24rem, 8.5rem 24rem;
   background-position: 2rem 3rem, 7rem 13rem, 13rem 8rem;
   opacity: 0.86;
   -webkit-animation: wa-snow-b 27s linear infinite;

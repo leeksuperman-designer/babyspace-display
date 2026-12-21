@@ -5156,7 +5156,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-acbfcaf2" };
+  BS.build = { version: "1.0.0-0aa441c2" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
