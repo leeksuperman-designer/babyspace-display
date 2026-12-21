@@ -55,6 +55,14 @@
             "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
             "modifications": "Ogg Vorbis 转码为 128 kbps 单声道 MP3，重写标题与作者标签"
           }
+        },
+        {
+          "id": 3,
+          "title": "OAOA (现在就是永远)",
+          "artist": "五月天",
+          "file": "lullaby/03.mp3",
+          "sha256": "c4dce6505c0fb3508dab4ac9e57f40aaa31b956f37101071178a9e49217a2228",
+          "bytes": 6780510
         }
       ]
     }
