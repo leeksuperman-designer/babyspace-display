@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Babyspace 天气效果概念稿</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #0e1412; color: #f8f0dc; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-text-size-adjust: 100%; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+    h1 { margin: 0 0 8px; font-family: "Songti SC", "STSong", "Microsoft YaHei", serif; font-size: 26px; font-weight: 700; letter-spacing: 0.06em; }
+    .lead { margin: 0 0 18px; color: #cfcebc; font-size: 14px; line-height: 1.7; }
+    nav { margin: 0 0 26px; }
+    nav a { display: inline-block; margin: 0 8px 8px 0; padding: 8px 14px; border: 1px solid rgba(248, 240, 220, 0.24); border-radius: 18px; color: #f8f0dc; text-decoration: none; font-size: 14px; }
+    .card { margin: 0 0 30px; }
+    .card h2 { display: flex; align-items: baseline; margin: 0 0 10px; font-family: "Songti SC", "STSong", "Microsoft YaHei", serif; font-size: 22px; font-weight: 700; letter-spacing: 0.12em; }
+    .card h2 small { margin-left: 14px; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: #cfcebc; }
+    .card img { display: block; width: 100%; height: auto; border-radius: 14px; }
+    .note { margin: 30px 0 0; padding-top: 18px; border-top: 1px solid rgba(248, 240, 220, 0.16); color: #cfcebc; font-size: 13px; line-height: 1.8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Babyspace · 天气效果概念稿</h1>
+    <p class="lead">莉刻生成的氛围方向参考（同一张 1024×768 横屏截图）。只确认天气氛围本身，最终的 CSS 复刻会保留原始界面文字与排版。点按下方名称跳转。</p>
+    <nav>
+      <a href="#sun">晴</a>
+      <a href="#partly">多云</a>
+      <a href="#overcast">阴</a>
+      <a href="#fog">雾</a>
+      <a href="#rain">雨</a>
+      <a href="#snow">雪</a>
+      <a href="#storm">雷暴</a>
+    </nav>
+    <section class="card" id="sun">
+      <h2><span>晴</span><small>SUN</small></h2>
+      <img src="weather-concepts/sun.jpg" alt="晴天气效果概念图">
+    </section>
+    <section class="card" id="partly">
+      <h2><span>多云</span><small>PARTLY CLOUDY</small></h2>
+      <img src="weather-concepts/partly.jpg" alt="多云天气效果概念图">
+    </section>
+    <section class="card" id="overcast">
+      <h2><span>阴</span><small>OVERCAST</small></h2>
+      <img src="weather-concepts/overcast.jpg" alt="阴天气效果概念图">
+    </section>
+    <section class="card" id="fog">
+      <h2><span>雾</span><small>FOG</small></h2>
+      <img src="weather-concepts/fog.jpg" alt="雾天气效果概念图">
+    </section>
+    <section class="card" id="rain">
+      <h2><span>雨</span><small>RAIN</small></h2>
+      <img src="weather-concepts/rain.jpg" alt="雨天气效果概念图">
+    </section>
+    <section class="card" id="snow">
+      <h2><span>雪</span><small>SNOW</small></h2>
+      <img src="weather-concepts/snow.jpg" alt="雪天气效果概念图">
+    </section>
+    <section class="card" id="storm">
+      <h2><span>雷暴</span><small>STORM</small></h2>
+      <img src="weather-concepts/storm.jpg" alt="雷暴天气效果概念图">
+    </section>
+    <section class="card" id="none">
+      <h2><span>无特效</span><small>ORIGINAL</small></h2>
+      <img src="weather-concepts/none.jpg" alt="无天气特效的原始横屏界面">
+    </section>
+    <p class="note">这些是 AI 生成的概念图，用于确认“天气看起来应该是什么样”；图中的文字和图标细节不保证与正式界面逐字一致。确认方向后，再用 CSS 按同一种氛围语义复刻。</p>
+  </div>
+</body>
+</html>
