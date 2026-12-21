@@ -28,20 +28,6 @@
       "name": "兜兜-摇篮曲",
       "songs": [
         {
-          "id": 1,
-          "title": "Music Box Lullaby Clip",
-          "artist": "AudioBitsAndBytes",
-          "file": "lullaby/01.mp3",
-          "sha256": "3bdf5f788a79cb2c30ce4ef51cc0e9ed2b7a6c02fb930b1ef04061ca7c1deffb",
-          "bytes": 1083839,
-          "source": {
-            "title": "Music Box Lullaby Clip",
-            "page": "https://freesound.org/people/AudioBitsAndBytes/sounds/163644",
-            "license": "CC0 1.0",
-            "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
-        },
-        {
           "id": 2,
           "title": "Cello Suite No. 1 in G Major, BWV 1007: I. Prélude",
           "artist": "Fopseh",

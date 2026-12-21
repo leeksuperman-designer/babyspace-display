@@ -5638,7 +5638,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-3729558b" };
+  BS.build = { version: "1.0.0-f1476e24" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -5709,7 +5709,7 @@
   }
 
   function weatherPlateSrc(kind) {
-    return "assets/weather/" + kind + ".jpg?v=1.0.0-3729558b";
+    return "assets/weather/" + kind + ".jpg?v=1.0.0-f1476e24";
   }
 
   function setWeatherKind(kind) {
