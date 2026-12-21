@@ -1603,15 +1603,16 @@
     elements.emptyLocation = BS.util.byId("weatherEmptyLocation");
     elements.emptyDot = BS.util.byId("weatherEmptyDot");
     elements.ambience = BS.util.byId("weatherAmbience");
+    elements.foreground = BS.util.byId("weatherFront");
   }
 
   function setAmbience(kind) {
-    if (!elements.ambience) {
-      return;
-    }
     var next = AMBIENCE_KINDS[kind] ? kind : "";
-    if (elements.ambience.getAttribute("data-kind") !== next) {
+    if (elements.ambience && elements.ambience.getAttribute("data-kind") !== next) {
       elements.ambience.setAttribute("data-kind", next);
+    }
+    if (elements.foreground && elements.foreground.getAttribute("data-kind") !== next) {
+      elements.foreground.setAttribute("data-kind", next);
     }
   }
 
@@ -5156,7 +5157,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-0aa441c2" };
+  BS.build = { version: "1.0.0-523df0f7" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
