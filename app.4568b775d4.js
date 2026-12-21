@@ -394,6 +394,15 @@
   var SCHEMA_VERSION = 1;
   var DEFAULT_LIGHT_INK = "#0D3A31";
   var DEFAULT_DARK_INK = "#F8F0DC";
+  var WEATHER_PREVIEW_KINDS = {
+    sun: true,
+    partly: true,
+    overcast: true,
+    fog: true,
+    rain: true,
+    snow: true,
+    storm: true
+  };
   var DEFAULT_LOCATION = {
     id: "shanghai-minhang",
     name: "闵行",
@@ -416,6 +425,7 @@
       palette: "auto",
       lightInk: DEFAULT_LIGHT_INK,
       darkInk: DEFAULT_DARK_INK,
+      weatherPreview: "",
       location: cloneLocation(DEFAULT_LOCATION),
       photo: { kind: "art" },
       updatedAt: null
@@ -495,6 +505,7 @@
     state.palette = raw.palette === "light" || raw.palette === "dark" ? raw.palette : "auto";
     state.lightInk = BS.util.normalizeHex(raw.lightInk) || DEFAULT_LIGHT_INK;
     state.darkInk = BS.util.normalizeHex(raw.darkInk) || DEFAULT_DARK_INK;
+    state.weatherPreview = WEATHER_PREVIEW_KINDS[raw.weatherPreview] ? raw.weatherPreview : "";
     state.location = normalizeLocation(raw.location) || cloneLocation(DEFAULT_LOCATION);
     state.photo = normalizePhoto(raw.photo);
     state.updatedAt = typeof raw.updatedAt === "number" ? raw.updatedAt : null;
@@ -774,6 +785,7 @@
       palette: source.palette === "light" || source.palette === "dark" ? source.palette : "auto",
       lightInk: BS.util.normalizeHex(source.lightInk) || DEFAULT_LIGHT_INK,
       darkInk: BS.util.normalizeHex(source.darkInk) || DEFAULT_DARK_INK,
+      weatherPreview: WEATHER_PREVIEW_KINDS[source.weatherPreview] ? source.weatherPreview : "",
       location: normalizeLocation(source.location) || cloneLocation(DEFAULT_LOCATION),
       photo: normalizePhoto(source.photo),
       updatedAt: typeof source.updatedAt === "number" ? source.updatedAt : Date.now()
@@ -786,6 +798,7 @@
     SCHEMA_VERSION: SCHEMA_VERSION,
     DEFAULT_LIGHT_INK: DEFAULT_LIGHT_INK,
     DEFAULT_DARK_INK: DEFAULT_DARK_INK,
+    WEATHER_PREVIEW_KINDS: WEATHER_PREVIEW_KINDS,
     DEFAULT_LOCATION: DEFAULT_LOCATION,
     defaultProfile: defaultProfile,
     normalizeLocation: normalizeLocation,
@@ -1588,6 +1601,15 @@
     snow: true,
     storm: true
   };
+  var PREVIEW_WEATHER = {
+    sun: { code: 0, temperatureC: 22, humidity: 45 },
+    partly: { code: 2, temperatureC: 18, humidity: 58 },
+    overcast: { code: 3, temperatureC: 15, humidity: 68 },
+    fog: { code: 45, temperatureC: 11, humidity: 88 },
+    rain: { code: 61, temperatureC: 16, humidity: 86 },
+    snow: { code: 71, temperatureC: -2, humidity: 80 },
+    storm: { code: 95, temperatureC: 21, humidity: 82 }
+  };
 
   function cacheElements() {
     elements.block = BS.util.byId("weatherBlock");
@@ -1624,6 +1646,11 @@
 
   function isReady() {
     return Boolean(handlers && handlers.isProfileReady());
+  }
+
+  function previewKind() {
+    var kind = handlers && handlers.getWeatherPreview ? handlers.getWeatherPreview() : "";
+    return PREVIEW_WEATHER[kind] ? kind : "";
   }
 
   function clearTimer() {
@@ -1672,6 +1699,25 @@
       setAmbience("");
       return;
     }
+    var preview = previewKind();
+    if (preview) {
+      var previewInfo = PREVIEW_WEATHER[preview];
+      var previewState = handlers.getState();
+      elements.block.hidden = false;
+      elements.empty.hidden = true;
+      elements.emptyText.textContent = "";
+      elements.emptyLocation.textContent = "";
+      elements.emptyDot.hidden = true;
+      elements.temp.textContent = formatTemperature(previewInfo.temperatureC) + "°C";
+      elements.cond.textContent = BS.weatherProvider.conditionFor(previewInfo.code);
+      elements.stale.textContent = "预览";
+      elements.stale.hidden = false;
+      elements.humidity.textContent = "湿度 " + previewInfo.humidity + "%";
+      elements.location.textContent = previewState.location.displayName || previewState.location.name || "";
+      setIcon(preview);
+      setAmbience(preview);
+      return;
+    }
     var state = handlers.getState();
     var key = BS.store.locationKey(state.location);
     var usable = cache && cache.locationKey === key ? cache : null;
@@ -1683,6 +1729,7 @@
       elements.emptyDot.hidden = true;
       elements.temp.textContent = formatTemperature(usable.temperatureC) + "°C";
       elements.cond.textContent = usable.condition;
+      elements.stale.textContent = "已过期";
       elements.stale.hidden = !stale;
       elements.humidity.textContent = "湿度 " + Math.round(usable.humidity) + "%";
       elements.location.textContent = usable.locationDisplayName || state.location.displayName || "";
@@ -4517,6 +4564,7 @@
   var draftPalette = "auto";
   var draftLightInk = "#0D3A31";
   var draftDarkInk = "#F8F0DC";
+  var draftWeatherPreview = "";
   var draftLocation = null;
   var locationResults = [];
   var locationBusy = false;
@@ -4546,6 +4594,10 @@
     elements.birth = BS.util.byId("birthDate");
     elements.nameError = BS.util.byId("childNameError");
     elements.birthError = BS.util.byId("birthDateError");
+    elements.weatherPreviewToggle = BS.util.byId("weatherPreviewToggle");
+    elements.weatherPreviewToggleText = BS.util.byId("weatherPreviewToggleText");
+    elements.weatherPreviewOptions = BS.util.byId("weatherPreviewOptions");
+    elements.weatherPreviewButtons = elements.weatherPreviewOptions.querySelectorAll(".weather-preview-option");
     elements.paletteButtons = elements.panel.querySelectorAll(".palette-option");
     elements.paletteHint = BS.util.byId("paletteHint");
     elements.lightInkPicker = BS.util.byId("lightInkPicker");
@@ -4689,6 +4741,20 @@
       );
     }
     elements.paletteHint.textContent = PALETTE_HINTS[draftPalette] || PALETTE_HINTS.auto;
+  }
+
+  function syncWeatherPreviewControls() {
+    var enabled = Boolean(draftWeatherPreview);
+    elements.weatherPreviewToggle.setAttribute("aria-checked", enabled ? "true" : "false");
+    elements.weatherPreviewToggleText.textContent = enabled ? "开启" : "关闭";
+    elements.weatherPreviewOptions.hidden = !enabled;
+    for (var index = 0; index < elements.weatherPreviewButtons.length; index += 1) {
+      var button = elements.weatherPreviewButtons[index];
+      button.setAttribute(
+        "aria-pressed",
+        enabled && button.getAttribute("data-weather-preview") === draftWeatherPreview ? "true" : "false"
+      );
+    }
   }
 
   function syncInkInputs() {
@@ -5255,6 +5321,8 @@
     draftDarkInk = BS.util.normalizeHex(state.darkInk) || BS.tone.DEFAULT_DARK_INK;
     syncPaletteControls();
     syncInkInputs();
+    draftWeatherPreview = BS.store.WEATHER_PREVIEW_KINDS[state.weatherPreview] ? state.weatherPreview : "";
+    syncWeatherPreviewControls();
     draftLocation = cloneLocation(state.location);
     locationRequest += 1;
     locationBusy = false;
@@ -5394,6 +5462,7 @@
       palette: draftPalette,
       lightInk: draftLightInk,
       darkInk: draftDarkInk,
+      weatherPreview: draftWeatherPreview,
       location: cloneLocation(draftLocation),
       photo: clonePhoto(draftPhoto)
     };
@@ -5480,6 +5549,16 @@
         setDraftPalette(this.getAttribute("data-palette"));
       }, false);
     }
+    elements.weatherPreviewToggle.addEventListener("click", function () {
+      draftWeatherPreview = draftWeatherPreview ? "" : "partly";
+      syncWeatherPreviewControls();
+    }, false);
+    for (var previewIndex = 0; previewIndex < elements.weatherPreviewButtons.length; previewIndex += 1) {
+      elements.weatherPreviewButtons[previewIndex].addEventListener("click", function () {
+        draftWeatherPreview = this.getAttribute("data-weather-preview");
+        syncWeatherPreviewControls();
+      }, false);
+    }
     elements.lightInkPicker.addEventListener("input", function () {
       setDraftInk("light", this.value);
     }, false);
@@ -5559,7 +5638,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-062d09f6" };
+  BS.build = { version: "1.0.0-f98e8ac4" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -5630,7 +5709,7 @@
   }
 
   function weatherPlateSrc(kind) {
-    return "assets/weather/" + kind + ".jpg?v=1.0.0-062d09f6";
+    return "assets/weather/" + kind + ".jpg?v=1.0.0-f98e8ac4";
   }
 
   function setWeatherKind(kind) {
@@ -5980,6 +6059,9 @@
       },
       isProfileReady: function () {
         return hasProfile;
+      },
+      getWeatherPreview: function () {
+        return state.weatherPreview || "";
       },
       saveCache: function (cache) {
         return BS.store.saveWeather(cache);

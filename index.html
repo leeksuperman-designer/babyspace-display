@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="format-detection" content="telephone=no">
   <title>Babyspace · 宝宝成长展示屏</title>
-  <link rel="manifest" href="manifest.webmanifest?v=1.0.0-062d09f6">
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=1.0.0-062d09f6">
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon-180.png?v=1.0.0-062d09f6">
-  <link rel="apple-touch-icon" sizes="167x167" href="assets/icons/apple-touch-icon-167.png?v=1.0.0-062d09f6">
-  <link rel="apple-touch-icon" sizes="152x152" href="assets/icons/apple-touch-icon-152.png?v=1.0.0-062d09f6">
-  <link rel="stylesheet" href="app.c152af4d9a.css">
+  <link rel="manifest" href="manifest.webmanifest?v=1.0.0-f98e8ac4">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=1.0.0-f98e8ac4">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon-180.png?v=1.0.0-f98e8ac4">
+  <link rel="apple-touch-icon" sizes="167x167" href="assets/icons/apple-touch-icon-167.png?v=1.0.0-f98e8ac4">
+  <link rel="apple-touch-icon" sizes="152x152" href="assets/icons/apple-touch-icon-152.png?v=1.0.0-f98e8ac4">
+  <link rel="stylesheet" href="app.8c5e0ad77b.css">
 </head>
 <body>
   <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -57,7 +57,7 @@
   <div id="viewport">
     <main id="stage" aria-label="宝宝成长展示屏">
       <section class="screen" id="screen" aria-label="宝宝成长主画面">
-        <img id="artImage" class="art" src="assets/field-illustration.jpg?v=1.0.0-062d09f6" alt="清晨的原野里，宝宝和枣红色小马坐在开满野花的草坡上">
+        <img id="artImage" class="art" src="assets/field-illustration.jpg?v=1.0.0-f98e8ac4" alt="清晨的原野里，宝宝和枣红色小马坐在开满野花的草坡上">
         <div class="weather-ambience" id="weatherAmbience" data-kind="" aria-hidden="true">
           <canvas class="weather-particles" id="weatherParticlesFar"></canvas>
           <span class="wa-mist-a"></span>
@@ -237,6 +237,29 @@
               </div>
               <div class="settings-field">
                 <div class="settings-label-row">
+                  <div class="settings-label" id="weatherPreviewLabel">天气预览</div>
+                  <span class="settings-hint">测试用 · 开启后可切换</span>
+                </div>
+                <div class="preview-toggle-row">
+                  <button type="button" class="small-button preview-toggle" id="weatherPreviewToggle" role="switch" aria-checked="false" aria-labelledby="weatherPreviewLabel" aria-describedby="weatherPreviewHint">
+                    <span class="preview-toggle-dot" aria-hidden="true"></span>
+                    <span id="weatherPreviewToggleText">关闭</span>
+                  </button>
+                  <span class="preview-toggle-note">不影响真实天气缓存</span>
+                </div>
+                <p class="location-hint" id="weatherPreviewHint">开启后，主屏会显示下面所选天气的底图、粒子或镜头光晕；关闭后恢复真实天气。</p>
+                <div class="palette-options weather-preview-options" id="weatherPreviewOptions" role="group" aria-labelledby="weatherPreviewLabel" hidden>
+                  <button type="button" class="palette-option weather-preview-option" data-weather-preview="sun" aria-pressed="false">晴</button>
+                  <button type="button" class="palette-option weather-preview-option" data-weather-preview="partly" aria-pressed="false">多云</button>
+                  <button type="button" class="palette-option weather-preview-option" data-weather-preview="overcast" aria-pressed="false">阴</button>
+                  <button type="button" class="palette-option weather-preview-option" data-weather-preview="fog" aria-pressed="false">雾</button>
+                  <button type="button" class="palette-option weather-preview-option" data-weather-preview="rain" aria-pressed="false">雨</button>
+                  <button type="button" class="palette-option weather-preview-option" data-weather-preview="snow" aria-pressed="false">雪</button>
+                  <button type="button" class="palette-option weather-preview-option" data-weather-preview="storm" aria-pressed="false">雷暴</button>
+                </div>
+              </div>
+              <div class="settings-field">
+                <div class="settings-label-row">
                   <div class="settings-label" id="backupLabel">备份与恢复</div>
                   <span class="settings-hint">仅在本机生成 · 不上传</span>
                 </div>
@@ -321,6 +344,6 @@
     </main>
   </div>
   <audio id="musicAudio" preload="auto"></audio>
-  <script src="app.e9519a3a04.js"></script>
+  <script src="app.4568b775d4.js"></script>
 </body>
 </html>
