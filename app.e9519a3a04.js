@@ -1614,6 +1614,12 @@
     if (elements.foreground && elements.foreground.getAttribute("data-kind") !== next) {
       elements.foreground.setAttribute("data-kind", next);
     }
+    if (BS.particles) {
+      BS.particles.setKind(next);
+    }
+    if (handlers && handlers.setWeatherKind) {
+      handlers.setWeatherKind(next);
+    }
   }
 
   function isReady() {
@@ -2771,6 +2777,402 @@
     hideNow: hideNow,
     reveal: reveal,
     hide: hide
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var layers = null;
+  var activeKind = "";
+  var activeEffect = "";
+  var width = 0;
+  var height = 0;
+  var running = false;
+  var frameId = null;
+  var pauseTimer = null;
+  var lastTime = 0;
+  var sprites = null;
+
+  function effectFor(kind) {
+    if (kind === "rain" || kind === "storm" || kind === "snow") {
+      return kind;
+    }
+    return "";
+  }
+
+  function randomBetween(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  function makeSprite(soft) {
+    var canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    var context = canvas.getContext("2d");
+    var gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+    if (soft) {
+      gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
+      gradient.addColorStop(0.11, "rgba(255, 255, 255, 0.92)");
+      gradient.addColorStop(0.3, "rgba(255, 255, 255, 0.5)");
+      gradient.addColorStop(0.62, "rgba(255, 255, 255, 0.16)");
+      gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
+    } else {
+      gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
+      gradient.addColorStop(0.2, "rgba(255, 255, 255, 0.96)");
+      gradient.addColorStop(0.48, "rgba(255, 255, 255, 0.58)");
+      gradient.addColorStop(0.78, "rgba(255, 255, 255, 0.16)");
+      gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
+    }
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 64, 64);
+    return canvas;
+  }
+
+  function buildSprites() {
+    sprites = { sharp: makeSprite(false), soft: makeSprite(true) };
+  }
+
+  function sizeCanvases() {
+    if (!layers) {
+      return;
+    }
+    var ratio = window.devicePixelRatio || 1;
+    var farRatio = Math.min(ratio, 1);
+    var nearRatio = Math.min(ratio, 1.5);
+    layers.far.canvas.width = Math.max(1, Math.round(width * farRatio));
+    layers.far.canvas.height = Math.max(1, Math.round(height * farRatio));
+    layers.far.context = layers.far.canvas.getContext("2d");
+    layers.far.context.setTransform(farRatio, 0, 0, farRatio, 0, 0);
+    layers.near.canvas.width = Math.max(1, Math.round(width * nearRatio));
+    layers.near.canvas.height = Math.max(1, Math.round(height * nearRatio));
+    layers.near.context = layers.near.canvas.getContext("2d");
+    layers.near.context.setTransform(nearRatio, 0, 0, nearRatio, 0, 0);
+  }
+
+  function clearLayers() {
+    if (!layers) {
+      return;
+    }
+    layers.far.context.clearRect(0, 0, width, height);
+    layers.near.context.clearRect(0, 0, width, height);
+  }
+
+  function makeRain(layerName, storm) {
+    var near = layerName === "near";
+    var area = Math.max(0.55, Math.min(1.5, (width * height) / (1024 * 768)));
+    var scale = Math.max(0.55, Math.min(width / 1024, height / 768));
+    var count = Math.round((near ? (storm ? 48 : 38) : (storm ? 200 : 140)) * area);
+    var particles = [];
+    var i;
+    for (i = 0; i < count; i += 1) {
+      var light = Math.random() < 0.62;
+      var alpha = near
+        ? randomBetween(0.2, storm ? 0.48 : 0.44)
+        : randomBetween(0.18, storm ? 0.46 : 0.4);
+      var length = near ? randomBetween(28, storm ? 72 : 60) * scale : randomBetween(5, storm ? 17 : 15) * scale;
+      var speed = near ? randomBetween(760, storm ? 1320 : 1180) * scale : randomBetween(360, storm ? 760 : 650) * scale;
+      var slant = randomBetween(storm ? 0.15 : 0.1, storm ? 0.26 : 0.19);
+      var widthPx = near ? randomBetween(1.15, storm ? 2.5 : 2.15) * scale : randomBetween(0.55, 1.05) * scale;
+      var rgb = light ? (near ? "236,247,255" : "229,243,250") : (near ? "47,84,107" : "61,94,115");
+      particles.push({
+        x: randomBetween(-40, width + 40),
+        y: randomBetween(-height * 0.2, height),
+        length: length,
+        width: widthPx,
+        vy: speed,
+        vx: -speed * slant,
+        style: "rgba(" + rgb + "," + alpha.toFixed(3) + ")",
+        glow: "rgba(" + rgb + "," + (alpha * 0.28).toFixed(3) + ")"
+      });
+    }
+    return particles;
+  }
+
+  function makeSnow(layerName) {
+    var near = layerName === "near";
+    var area = Math.max(0.55, Math.min(1.5, (width * height) / (1024 * 768)));
+    var scale = Math.max(0.55, Math.min(width / 1024, height / 768));
+    var count = Math.round((near ? 42 : 135) * area);
+    var particles = [];
+    var i;
+    for (i = 0; i < count; i += 1) {
+      var diameter = near ? randomBetween(9, 26) * scale : randomBetween(2.3, 6.4) * scale;
+      var speed = near ? randomBetween(76, 148) * scale : randomBetween(24, 68) * scale;
+      particles.push({
+        x: randomBetween(-20, width + 20),
+        y: randomBetween(-height * 0.2, height),
+        diameter: diameter,
+        vy: speed,
+        vx: randomBetween(-5, 5) * scale,
+        sway: near ? randomBetween(10, 26) * scale : randomBetween(4, 12) * scale,
+        frequency: randomBetween(0.45, 1.15),
+        phase: randomBetween(0, Math.PI * 2),
+        alpha: near ? randomBetween(0.52, 0.92) : randomBetween(0.32, 0.78),
+        sprite: near && Math.random() < 0.58 ? "soft" : "sharp"
+      });
+    }
+    return particles;
+  }
+
+  function seedParticles() {
+    if (!layers || !activeEffect) {
+      return;
+    }
+    if (activeEffect === "snow") {
+      layers.far.particles = makeSnow("far");
+      layers.near.particles = makeSnow("near");
+    } else {
+      var storm = activeEffect === "storm";
+      layers.far.particles = makeRain("far", storm);
+      layers.near.particles = makeRain("near", storm);
+    }
+  }
+
+  function resize(force) {
+    var nextWidth = window.innerWidth || document.documentElement.clientWidth || 1024;
+    var nextHeight = window.innerHeight || document.documentElement.clientHeight || 768;
+    if (!force && nextWidth === width && nextHeight === height) {
+      return;
+    }
+    width = nextWidth;
+    height = nextHeight;
+    if (!layers) {
+      return;
+    }
+    sizeCanvases();
+    lastTime = 0;
+    if (activeEffect) {
+      seedParticles();
+    }
+  }
+
+  function hideCanvases() {
+    if (!layers) {
+      return;
+    }
+    layers.far.canvas.hidden = true;
+    layers.near.canvas.hidden = true;
+  }
+
+  function showCanvases() {
+    layers.far.canvas.hidden = false;
+    layers.near.canvas.hidden = false;
+  }
+
+  function paused() {
+    return document.hidden || Boolean(BS.motion && BS.motion.isModalOpen());
+  }
+
+  function updateRain(particles, delta) {
+    var margin = 60;
+    for (var i = 0; i < particles.length; i += 1) {
+      var particle = particles[i];
+      particle.x += particle.vx * delta;
+      particle.y += particle.vy * delta;
+      if (particle.y > height + particle.length + margin || particle.x < -margin || particle.x > width + margin) {
+        particle.x = randomBetween(-margin, width + margin);
+        particle.y = -particle.length - randomBetween(0, height * 0.12);
+      }
+    }
+  }
+
+  function drawRain(layer, near) {
+    var context = layer.context;
+    var particles = layer.particles;
+    context.lineCap = "round";
+    for (var i = 0; i < particles.length; i += 1) {
+      var particle = particles[i];
+      var tailX = particle.x + particle.length * particle.vx / -particle.vy;
+      var tailY = particle.y - particle.length;
+      if (near) {
+        context.strokeStyle = particle.glow;
+        context.lineWidth = particle.width * 2.5;
+        context.beginPath();
+        context.moveTo(particle.x, particle.y);
+        context.lineTo(tailX, tailY);
+        context.stroke();
+      }
+      context.strokeStyle = particle.style;
+      context.lineWidth = particle.width;
+      context.beginPath();
+      context.moveTo(particle.x, particle.y);
+      context.lineTo(tailX, tailY);
+      context.stroke();
+    }
+  }
+
+  function updateSnow(particles, delta) {
+    var margin = 28;
+    for (var i = 0; i < particles.length; i += 1) {
+      var particle = particles[i];
+      particle.phase += particle.frequency * delta;
+      particle.x += (particle.vx + Math.cos(particle.phase) * particle.sway * particle.frequency) * delta;
+      particle.y += particle.vy * delta;
+      if (particle.y > height + particle.diameter) {
+        particle.y = -particle.diameter - randomBetween(0, height * 0.08);
+        particle.x = randomBetween(-margin, width + margin);
+      }
+      if (particle.x < -margin) {
+        particle.x += width + margin * 2;
+      } else if (particle.x > width + margin) {
+        particle.x -= width + margin * 2;
+      }
+    }
+  }
+
+  function drawSnow(layer) {
+    var context = layer.context;
+    var particles = layer.particles;
+    for (var i = 0; i < particles.length; i += 1) {
+      var particle = particles[i];
+      var size = particle.diameter;
+      context.globalAlpha = particle.alpha;
+      context.drawImage(
+        sprites[particle.sprite],
+        particle.x - size / 2,
+        particle.y - size / 2,
+        size * 1.5,
+        size * 1.5
+      );
+    }
+    context.globalAlpha = 1;
+  }
+
+  function update(delta) {
+    if (activeEffect === "snow") {
+      updateSnow(layers.far.particles, delta);
+      updateSnow(layers.near.particles, delta);
+    } else {
+      updateRain(layers.far.particles, delta);
+      updateRain(layers.near.particles, delta);
+    }
+  }
+
+  function draw() {
+    layers.far.context.clearRect(0, 0, width, height);
+    layers.near.context.clearRect(0, 0, width, height);
+    if (activeEffect === "snow") {
+      drawSnow(layers.far);
+      drawSnow(layers.near);
+    } else {
+      drawRain(layers.far, false);
+      drawRain(layers.near, true);
+    }
+  }
+
+  function nextFrame(callback) {
+    if (window.requestAnimationFrame) {
+      return window.requestAnimationFrame(callback);
+    }
+    return window.setTimeout(function () {
+      callback(Date.now());
+    }, 16);
+  }
+
+  function cancelFrame(id) {
+    if (window.cancelAnimationFrame) {
+      window.cancelAnimationFrame(id);
+    } else {
+      window.clearTimeout(id);
+    }
+  }
+
+  function frame(time) {
+    frameId = null;
+    if (!running) {
+      return;
+    }
+    if (paused()) {
+      lastTime = 0;
+      pauseTimer = window.setTimeout(function () {
+        pauseTimer = null;
+        if (running && frameId === null) {
+          frameId = nextFrame(frame);
+        }
+      }, 120);
+      return;
+    }
+    var stamp = typeof time === "number" ? time : Date.now();
+    var delta = lastTime ? Math.min((stamp - lastTime) / 1000, 0.05) : 0.016;
+    lastTime = stamp;
+    update(delta);
+    draw();
+    frameId = nextFrame(frame);
+  }
+
+  function startLoop() {
+    if (running) {
+      return;
+    }
+    running = true;
+    lastTime = 0;
+    frameId = nextFrame(frame);
+  }
+
+  function stopLoop() {
+    running = false;
+    if (frameId !== null) {
+      cancelFrame(frameId);
+      frameId = null;
+    }
+    if (pauseTimer !== null) {
+      window.clearTimeout(pauseTimer);
+      pauseTimer = null;
+    }
+    lastTime = 0;
+  }
+
+  function applyEffect() {
+    if (!layers) {
+      return;
+    }
+    var next = effectFor(activeKind);
+    if (next === activeEffect) {
+      return;
+    }
+    stopLoop();
+    activeEffect = next;
+    clearLayers();
+    if (!next) {
+      hideCanvases();
+      return;
+    }
+    showCanvases();
+    resize(true);
+    startLoop();
+  }
+
+  function setKind(kind) {
+    var next = typeof kind === "string" ? kind : "";
+    if (next === activeKind) {
+      return;
+    }
+    activeKind = next;
+    applyEffect();
+  }
+
+  function init() {
+    layers = {
+      far: { canvas: BS.util.byId("weatherParticlesFar"), context: null, particles: [] },
+      near: { canvas: BS.util.byId("weatherParticles"), context: null, particles: [] }
+    };
+    if (!layers.far.canvas || !layers.near.canvas) {
+      layers = null;
+      return;
+    }
+    buildSprites();
+    hideCanvases();
+    resize(true);
+    if (activeKind) {
+      applyEffect();
+    }
+  }
+
+  BS.particles = {
+    init: init,
+    setKind: setKind,
+    resize: function () { resize(false); }
   };
 })(window.Babyspace = window.Babyspace || {});
 
@@ -5157,13 +5559,23 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-523df0f7" };
+  BS.build = { version: "1.0.0-062d09f6" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
   var elements = {};
   var midnightTimer = null;
   var defaultArtSrc = "";
+  var weatherKind = "";
+  var WEATHER_PLATES = {
+    sun: true,
+    partly: true,
+    overcast: true,
+    fog: true,
+    rain: true,
+    snow: true,
+    storm: true
+  };
   var analysis = null;
   var analyzedSrc = "";
   var DAY_FONT_SIZES = { 3: "28.4375rem", 4: "22.5rem", 5: "18.75rem", 6: "15.75rem" };
@@ -5217,6 +5629,20 @@
     }
   }
 
+  function weatherPlateSrc(kind) {
+    return "assets/weather/" + kind + ".jpg?v=1.0.0-062d09f6";
+  }
+
+  function setWeatherKind(kind) {
+    var next = WEATHER_PLATES[kind] ? kind : "";
+    if (next === weatherKind) {
+      return;
+    }
+    weatherKind = next;
+    renderArtwork();
+    analyzeArtworkIfNeeded();
+  }
+
   function renderArtwork() {
     var desiredSrc;
     var alt;
@@ -5224,7 +5650,7 @@
       desiredSrc = state.photo.dataUrl;
       alt = "家人从照片库选择的照片";
     } else {
-      desiredSrc = defaultArtSrc;
+      desiredSrc = weatherKind ? weatherPlateSrc(weatherKind) : defaultArtSrc;
       alt = "清晨的原野里，宝宝和枣红色小马坐在开满野花的草坡上";
     }
     if (elements.art.getAttribute("src") !== desiredSrc) {
@@ -5337,6 +5763,9 @@
     document.documentElement.style.fontSize = (16 * scale) + "px";
     elements.stage.style.setProperty("--ui-scale", String(scale));
     elements.stage.style.setProperty("--ui-scale-pop", String(scale * 0.96));
+    if (BS.particles) {
+      BS.particles.resize();
+    }
     lastLayoutWidth = width;
     lastLayoutHeight = height;
   }
@@ -5542,6 +5971,9 @@
       save: commit,
       restore: restoreProfile
     });
+    if (BS.particles) {
+      BS.particles.init();
+    }
     BS.weather.init({
       getState: function () {
         return state;
@@ -5551,7 +5983,8 @@
       },
       saveCache: function (cache) {
         return BS.store.saveWeather(cache);
-      }
+      },
+      setWeatherKind: setWeatherKind
     });
     if (BS.music) {
       BS.music.init();

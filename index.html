@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="format-detection" content="telephone=no">
   <title>Babyspace · 宝宝成长展示屏</title>
-  <link rel="manifest" href="manifest.webmanifest?v=1.0.0-523df0f7">
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=1.0.0-523df0f7">
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon-180.png?v=1.0.0-523df0f7">
-  <link rel="apple-touch-icon" sizes="167x167" href="assets/icons/apple-touch-icon-167.png?v=1.0.0-523df0f7">
-  <link rel="apple-touch-icon" sizes="152x152" href="assets/icons/apple-touch-icon-152.png?v=1.0.0-523df0f7">
-  <link rel="stylesheet" href="app.cf55fe9349.css">
+  <link rel="manifest" href="manifest.webmanifest?v=1.0.0-062d09f6">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=1.0.0-062d09f6">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon-180.png?v=1.0.0-062d09f6">
+  <link rel="apple-touch-icon" sizes="167x167" href="assets/icons/apple-touch-icon-167.png?v=1.0.0-062d09f6">
+  <link rel="apple-touch-icon" sizes="152x152" href="assets/icons/apple-touch-icon-152.png?v=1.0.0-062d09f6">
+  <link rel="stylesheet" href="app.c152af4d9a.css">
 </head>
 <body>
   <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -57,20 +57,11 @@
   <div id="viewport">
     <main id="stage" aria-label="宝宝成长展示屏">
       <section class="screen" id="screen" aria-label="宝宝成长主画面">
-        <img id="artImage" class="art" src="assets/field-illustration.jpg?v=1.0.0-523df0f7" alt="清晨的原野里，宝宝和枣红色小马坐在开满野花的草坡上">
+        <img id="artImage" class="art" src="assets/field-illustration.jpg?v=1.0.0-062d09f6" alt="清晨的原野里，宝宝和枣红色小马坐在开满野花的草坡上">
         <div class="weather-ambience" id="weatherAmbience" data-kind="" aria-hidden="true">
-          <span class="wa-light"></span>
-          <span class="wa-ray-a"></span>
-          <span class="wa-ray-b"></span>
-          <span class="wa-ray-c"></span>
-          <span class="wa-cloud-a"></span>
-          <span class="wa-cloud-b"></span>
+          <canvas class="weather-particles" id="weatherParticlesFar"></canvas>
           <span class="wa-mist-a"></span>
           <span class="wa-mist-b"></span>
-          <span class="wa-rain-a"></span>
-          <span class="wa-rain-b"></span>
-          <span class="wa-snow-a"></span>
-          <span class="wa-snow-b"></span>
         </div>
         <div class="a-wash" id="toneWash" aria-hidden="true"></div>
 
@@ -122,12 +113,10 @@
         </footer>
 
         <div class="weather-front" id="weatherFront" data-kind="" aria-hidden="true">
-          <span class="wf-rain-a"></span>
-          <span class="wf-rain-b"></span>
-          <span class="wf-snow-a"></span>
-          <span class="wf-snow-b"></span>
           <span class="wf-mist-a"></span>
           <span class="wf-mist-b"></span>
+          <canvas class="weather-particles" id="weatherParticles"></canvas>
+          <div class="weather-flare" id="weatherFlare"></div>
         </div>
 
         <button class="settings-trigger" id="openSettings" type="button" aria-haspopup="dialog" aria-controls="settingsLayer" hidden>
@@ -332,6 +321,6 @@
     </main>
   </div>
   <audio id="musicAudio" preload="auto"></audio>
-  <script src="app.0a3d48a19e.js"></script>
+  <script src="app.e9519a3a04.js"></script>
 </body>
 </html>
