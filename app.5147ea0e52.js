@@ -1579,6 +1579,15 @@
   var activeKey = "";
   var refreshTimer = null;
   var requestSeq = 0;
+  var AMBIENCE_KINDS = {
+    sun: true,
+    partly: true,
+    overcast: true,
+    fog: true,
+    rain: true,
+    snow: true,
+    storm: true
+  };
 
   function cacheElements() {
     elements.block = BS.util.byId("weatherBlock");
@@ -1593,6 +1602,17 @@
     elements.emptyText = BS.util.byId("weatherEmptyText");
     elements.emptyLocation = BS.util.byId("weatherEmptyLocation");
     elements.emptyDot = BS.util.byId("weatherEmptyDot");
+    elements.ambience = BS.util.byId("weatherAmbience");
+  }
+
+  function setAmbience(kind) {
+    if (!elements.ambience) {
+      return;
+    }
+    var next = AMBIENCE_KINDS[kind] ? kind : "";
+    if (elements.ambience.getAttribute("data-kind") !== next) {
+      elements.ambience.setAttribute("data-kind", next);
+    }
   }
 
   function isReady() {
@@ -1642,6 +1662,7 @@
     if (!isReady()) {
       elements.block.hidden = true;
       elements.empty.hidden = true;
+      setAmbience("");
       return;
     }
     var state = handlers.getState();
@@ -1659,6 +1680,7 @@
       elements.humidity.textContent = "湿度 " + Math.round(usable.humidity) + "%";
       elements.location.textContent = usable.locationDisplayName || state.location.displayName || "";
       setIcon(usable.icon);
+      setAmbience(stale || usable.condition === "未知天气" ? "" : usable.icon);
       return;
     }
     elements.block.hidden = true;
@@ -1672,6 +1694,7 @@
     elements.emptyText.textContent = loading || inFlight ? "正在获取天气…" : "天气暂时不可用";
     elements.emptyLocation.textContent = state.location.displayName || state.location.name || "";
     elements.emptyDot.hidden = !elements.emptyLocation.textContent;
+    setAmbience("");
   }
 
   function loadCacheFor(key) {
@@ -2573,6 +2596,180 @@
     isControlled: function () {
       return supported && Boolean(navigator.serviceWorker.controller);
     }
+  };
+})(window.Babyspace = window.Babyspace || {});
+
+(function (BS) {
+  "use strict";
+
+  var modalOwners = {};
+  var backgrounded = false;
+  var PANELS = ".settings-panel, .confirm-panel, .music-panel";
+
+  function stage() {
+    return document.getElementById("stage");
+  }
+
+  function refreshPause() {
+    var node = stage();
+    if (!node) {
+      return;
+    }
+    var paused = backgrounded || isModalOpen();
+    if (paused) {
+      node.classList.add("is-motion-quiet");
+    } else {
+      node.classList.remove("is-motion-quiet");
+    }
+  }
+
+  function isModalOpen() {
+    var key;
+    for (key in modalOwners) {
+      if (Object.prototype.hasOwnProperty.call(modalOwners, key)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function setModalOpen(owner, open) {
+    if (open) {
+      modalOwners[owner] = true;
+    } else {
+      delete modalOwners[owner];
+    }
+    refreshPause();
+  }
+
+  function setBackgrounded(value) {
+    backgrounded = Boolean(value);
+    refreshPause();
+  }
+
+  function cancelClose(layer) {
+    if (!layer || !layer.__bsClosing) {
+      return;
+    }
+    layer.removeEventListener("animationend", layer.__bsCloseListener, false);
+    if (layer.__bsCloseTimer !== null) {
+      window.clearTimeout(layer.__bsCloseTimer);
+      layer.__bsCloseTimer = null;
+    }
+    layer.__bsClosing = false;
+    layer.__bsCloseListener = null;
+    layer.__bsCloseDone = null;
+    layer.classList.remove("is-closing");
+  }
+
+  function hideLayer(layer) {
+    if (!layer || layer.hidden || layer.__bsClosing) {
+      return;
+    }
+    var panel = layer.querySelector(PANELS);
+    if (!panel) {
+      layer.hidden = true;
+      return;
+    }
+    layer.__bsClosing = true;
+    layer.classList.add("is-closing");
+    var finished = false;
+    function done() {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      cancelClose(layer);
+      layer.hidden = true;
+    }
+    function onEnd(event) {
+      if (event.target !== panel || event.animationName !== "bs-panel-out") {
+        return;
+      }
+      done();
+    }
+    layer.__bsCloseListener = onEnd;
+    layer.__bsCloseDone = done;
+    layer.addEventListener("animationend", onEnd, false);
+    layer.__bsCloseTimer = window.setTimeout(done, 420);
+  }
+
+  function showLayer(layer) {
+    if (!layer) {
+      return;
+    }
+    cancelClose(layer);
+    layer.hidden = false;
+  }
+
+  function hideNow(layer) {
+    if (!layer) {
+      return;
+    }
+    cancelClose(layer);
+    layer.hidden = true;
+  }
+
+  function bindLeave(element) {
+    if (element.__bsLeaveBound) {
+      return;
+    }
+    element.__bsLeaveBound = true;
+    element.addEventListener("animationend", function (event) {
+      if (event.target !== element || event.animationName !== "bs-soft-out" || !element.__bsLeaving) {
+        return;
+      }
+      element.__bsLeaving = false;
+      element.classList.remove("is-leaving");
+      element.hidden = true;
+      var after = element.__bsLeaveAfter;
+      element.__bsLeaveAfter = null;
+      if (after) {
+        after(element);
+      }
+    }, false);
+  }
+
+  function reveal(element) {
+    if (!element) {
+      return;
+    }
+    if (element.__bsLeaving) {
+      element.__bsLeaving = false;
+      element.__bsLeaveAfter = null;
+      element.classList.remove("is-leaving");
+    }
+    element.hidden = false;
+  }
+
+  function hide(element, after) {
+    if (!element) {
+      return;
+    }
+    if (element.hidden) {
+      if (after) {
+        after(element);
+      }
+      return;
+    }
+    if (element.__bsLeaving) {
+      return;
+    }
+    bindLeave(element);
+    element.__bsLeaving = true;
+    element.__bsLeaveAfter = after || null;
+    element.classList.add("is-leaving");
+  }
+
+  BS.motion = {
+    setModalOpen: setModalOpen,
+    isModalOpen: isModalOpen,
+    setBackgrounded: setBackgrounded,
+    showLayer: showLayer,
+    hideLayer: hideLayer,
+    hideNow: hideNow,
+    reveal: reveal,
+    hide: hide
   };
 })(window.Babyspace = window.Babyspace || {});
 
@@ -3680,7 +3877,12 @@
       browsedPlaylistId = catalog.playlists[0].id;
     }
     panelOpen = true;
-    elements.layer.hidden = false;
+    if (BS.motion) {
+      BS.motion.showLayer(elements.layer);
+      BS.motion.setModalOpen("music", true);
+    } else {
+      elements.layer.hidden = false;
+    }
     render();
     var focusTarget = elements.playlists.querySelector("button") || elements.close;
     if (focusTarget) {
@@ -3695,7 +3897,12 @@
       return;
     }
     panelOpen = false;
-    elements.layer.hidden = true;
+    if (BS.motion) {
+      BS.motion.setModalOpen("music", false);
+      BS.motion.hideLayer(elements.layer);
+    } else {
+      elements.layer.hidden = true;
+    }
     if (restoreFocus) {
       var target = lastFocused && typeof lastFocused.focus === "function" ? lastFocused : elements.entry;
       if (target && !target.hidden) {
@@ -3977,15 +4184,45 @@
     elements.save = BS.util.byId("saveSettings");
   }
 
+  function showState(element, text) {
+    element.textContent = text;
+    if (BS.motion) {
+      BS.motion.reveal(element);
+    } else {
+      element.hidden = false;
+    }
+  }
+
+  function hideState(element) {
+    if (!element.textContent) {
+      element.hidden = true;
+      return;
+    }
+    if (BS.motion) {
+      BS.motion.hide(element, function (node) {
+        node.textContent = "";
+      });
+      return;
+    }
+    element.textContent = "";
+    element.hidden = true;
+  }
+
+  function setStatus(element, text) {
+    if (text) {
+      showState(element, text);
+    } else {
+      hideState(element);
+    }
+  }
+
   function setFieldError(input, errorElement, message, baseDescription) {
     if (message) {
-      errorElement.textContent = message;
-      errorElement.hidden = false;
+      showState(errorElement, message);
       input.setAttribute("aria-invalid", "true");
       input.setAttribute("aria-describedby", baseDescription ? baseDescription + " " + errorElement.id : errorElement.id);
     } else {
-      errorElement.textContent = "";
-      errorElement.hidden = true;
+      hideState(errorElement);
       input.removeAttribute("aria-invalid");
       if (baseDescription) {
         input.setAttribute("aria-describedby", baseDescription);
@@ -4009,13 +4246,11 @@
   }
 
   function hideSaveError() {
-    elements.saveError.textContent = "";
-    elements.saveError.hidden = true;
+    hideState(elements.saveError);
   }
 
   function showSaveError() {
-    elements.saveError.textContent = "保存失败，现有画面没有改变。请检查浏览器存储空间后重试。";
-    elements.saveError.hidden = false;
+    showState(elements.saveError, "保存失败，现有画面没有改变。请检查浏览器存储空间后重试。");
   }
 
   function clonePhoto(value) {
@@ -4026,17 +4261,15 @@
   }
 
   function clearPhotoError() {
-    elements.photoError.textContent = "";
-    elements.photoError.hidden = true;
+    hideState(elements.photoError);
   }
 
   function showPhotoError(message) {
-    elements.photoError.textContent = message || "无法读取这张照片，请换一张 JPG 或 PNG 图片。";
-    elements.photoError.hidden = false;
+    showState(elements.photoError, message || "无法读取这张照片，请换一张 JPG 或 PNG 图片。");
   }
 
   function clearPhotoStatus() {
-    elements.photoStatus.textContent = "";
+    hideState(elements.photoStatus);
   }
 
   function syncDraftPhoto() {
@@ -4088,17 +4321,34 @@
   }
 
   function clearLocationError() {
-    elements.locationError.textContent = "";
-    elements.locationError.hidden = true;
+    hideState(elements.locationError);
   }
 
   function showLocationError(message) {
-    elements.locationError.textContent = message || "地点搜索暂时不可用，请检查网络后重试。";
-    elements.locationError.hidden = false;
+    showState(elements.locationError, message || "地点搜索暂时不可用，请检查网络后重试。");
   }
 
   function clearLocationResults() {
     locationResults = [];
+    if (!elements.locationResults.textContent) {
+      elements.locationResults.hidden = true;
+      return;
+    }
+    if (BS.motion) {
+      BS.motion.hide(elements.locationResults, function (node) {
+        node.textContent = "";
+      });
+      return;
+    }
+    elements.locationResults.textContent = "";
+    elements.locationResults.hidden = true;
+  }
+
+  function resetLocationResults() {
+    locationResults = [];
+    if (BS.motion) {
+      BS.motion.reveal(elements.locationResults);
+    }
     elements.locationResults.textContent = "";
     elements.locationResults.hidden = true;
   }
@@ -4133,16 +4383,20 @@
     clearLocationError();
     syncDraftLocation();
     syncResultSelection();
-    elements.locationStatus.textContent = "已选择：" + draftLocation.displayName;
+    setStatus(elements.locationStatus, "已选择：" + draftLocation.displayName);
   }
 
   function renderLocationResults(list) {
-    clearLocationResults();
+    resetLocationResults();
     locationResults = list;
     if (!list.length) {
       return;
     }
-    elements.locationResults.hidden = false;
+    if (BS.motion) {
+      BS.motion.reveal(elements.locationResults);
+    } else {
+      elements.locationResults.hidden = false;
+    }
     var index;
     for (index = 0; index < list.length; index += 1) {
       var candidate = list[index];
@@ -4172,7 +4426,7 @@
     clearLocationError();
     if (!query) {
       clearLocationResults();
-      elements.locationStatus.textContent = "请输入地点名称后再搜索。";
+      setStatus(elements.locationStatus, "请输入地点名称后再搜索。");
       try {
         elements.locationQuery.focus();
       } catch (ignore) {
@@ -4188,7 +4442,7 @@
     locationRequest = requestId;
     elements.searchLocation.disabled = true;
     clearLocationResults();
-    elements.locationStatus.textContent = "正在搜索地点…";
+    setStatus(elements.locationStatus, "正在搜索地点…");
     Promise.resolve()
       .then(function () {
         return BS.geocode.fetchLocations(query);
@@ -4201,11 +4455,11 @@
         elements.searchLocation.disabled = false;
         if (!list.length) {
           clearLocationResults();
-          elements.locationStatus.textContent = "没有找到匹配的地点，请换个关键词。";
+          setStatus(elements.locationStatus, "没有找到匹配的地点，请换个关键词。");
           return;
         }
         renderLocationResults(list);
-        elements.locationStatus.textContent = "找到 " + list.length + " 个地点，请选择一个。";
+        setStatus(elements.locationStatus, "找到 " + list.length + " 个地点，请选择一个。");
       }, function (error) {
         if (requestId !== locationRequest || !isOpen) {
           return;
@@ -4213,7 +4467,7 @@
         locationBusy = false;
         elements.searchLocation.disabled = false;
         clearLocationResults();
-        elements.locationStatus.textContent = "";
+        setStatus(elements.locationStatus, "");
         showLocationError(error && error.message ? error.message : "地点搜索暂时不可用，请检查网络后重试。");
       });
   }
@@ -4232,11 +4486,10 @@
       return;
     }
     clearPhotoError();
-    clearPhotoStatus();
     var requestId = photoRequest + 1;
     photoRequest = requestId;
     photoBusy = true;
-    elements.photoStatus.textContent = "正在处理照片…";
+    setStatus(elements.photoStatus, "正在处理照片…");
     Promise.resolve()
       .then(function () {
         return BS.photo.processFile(file);
@@ -4254,7 +4507,7 @@
           height: result.height
         };
         syncDraftPhoto();
-        elements.photoStatus.textContent = "照片已选好，点「完成」后应用。";
+        setStatus(elements.photoStatus, "照片已选好，点「完成」后应用。");
       }, function (error) {
         if (requestId !== photoRequest || !isOpen) {
           return;
@@ -4266,22 +4519,30 @@
   }
 
   function clearBackupError() {
-    elements.backupError.textContent = "";
-    elements.backupError.hidden = true;
+    hideState(elements.backupError);
   }
 
   function showBackupError(message) {
-    elements.backupError.textContent = message || "备份文件无效。";
-    elements.backupError.hidden = false;
+    showState(elements.backupError, message || "备份文件无效。");
   }
 
   function setBackupStatus(message) {
-    elements.backupStatus.textContent = message || "";
+    setStatus(elements.backupStatus, message || "");
   }
 
   function setBackupTextVisible(visible) {
-    elements.backupTextPanel.hidden = !visible;
     elements.toggleBackupText.setAttribute("aria-expanded", visible ? "true" : "false");
+    if (visible) {
+      if (BS.motion) {
+        BS.motion.reveal(elements.backupTextPanel);
+      } else {
+        elements.backupTextPanel.hidden = false;
+      }
+    } else if (BS.motion) {
+      BS.motion.hide(elements.backupTextPanel);
+    } else {
+      elements.backupTextPanel.hidden = true;
+    }
   }
 
   function resetBackupUI() {
@@ -4291,9 +4552,12 @@
     confirmOpen = false;
     pendingRestore = null;
     confirmPreviousFocus = null;
-    elements.restoreConfirm.hidden = true;
-    elements.restoreError.textContent = "";
-    elements.restoreError.hidden = true;
+    if (BS.motion) {
+      BS.motion.hideNow(elements.restoreConfirm);
+    } else {
+      elements.restoreConfirm.hidden = true;
+    }
+    hideState(elements.restoreError);
     elements.confirmRestore.disabled = false;
     elements.cancelRestore.disabled = false;
     elements.backupInput.value = "";
@@ -4397,10 +4661,13 @@
   function openRestoreConfirm(result) {
     pendingRestore = result.profile;
     elements.restoreSummary.textContent = restoreSummaryText(result.summary);
-    elements.restoreError.textContent = "";
-    elements.restoreError.hidden = true;
+    hideState(elements.restoreError);
     confirmPreviousFocus = document.activeElement;
-    elements.restoreConfirm.hidden = false;
+    if (BS.motion) {
+      BS.motion.showLayer(elements.restoreConfirm);
+    } else {
+      elements.restoreConfirm.hidden = false;
+    }
     confirmOpen = true;
     try {
       elements.cancelRestore.focus();
@@ -4413,11 +4680,14 @@
     if (restoring) {
       return;
     }
-    elements.restoreConfirm.hidden = true;
+    if (BS.motion) {
+      BS.motion.hideLayer(elements.restoreConfirm);
+    } else {
+      elements.restoreConfirm.hidden = true;
+    }
     confirmOpen = false;
     pendingRestore = null;
-    elements.restoreError.textContent = "";
-    elements.restoreError.hidden = true;
+    hideState(elements.restoreError);
     if (restoreFocus && confirmPreviousFocus && typeof confirmPreviousFocus.focus === "function") {
       try {
         confirmPreviousFocus.focus();
@@ -4483,8 +4753,7 @@
       return;
     }
     restoring = true;
-    elements.restoreError.textContent = "";
-    elements.restoreError.hidden = true;
+    hideState(elements.restoreError);
     elements.confirmRestore.disabled = true;
     elements.cancelRestore.disabled = true;
     Promise.resolve()
@@ -4495,7 +4764,11 @@
         restoring = false;
         elements.confirmRestore.disabled = false;
         elements.cancelRestore.disabled = false;
-        elements.restoreConfirm.hidden = true;
+        if (BS.motion) {
+          BS.motion.hideNow(elements.restoreConfirm);
+        } else {
+          elements.restoreConfirm.hidden = true;
+        }
         confirmOpen = false;
         pendingRestore = null;
         close(true, true);
@@ -4503,8 +4776,7 @@
         restoring = false;
         elements.confirmRestore.disabled = false;
         elements.cancelRestore.disabled = false;
-        elements.restoreError.textContent = "恢复失败，当前资料没有被改变。请检查浏览器存储空间后重试。";
-        elements.restoreError.hidden = false;
+        showState(elements.restoreError, "恢复失败，当前资料没有被改变。请检查浏览器存储空间后重试。");
       });
   }
 
@@ -4586,7 +4858,7 @@
     elements.searchLocation.disabled = false;
     elements.locationQuery.value = "";
     clearLocationError();
-    elements.locationStatus.textContent = "";
+    hideState(elements.locationStatus);
     clearLocationResults();
     syncDraftLocation();
     clearErrors();
@@ -4597,7 +4869,12 @@
     elements.photoInput.value = "";
     hideSaveError();
     saving = false;
-    elements.layer.hidden = false;
+    if (BS.motion) {
+      BS.motion.showLayer(elements.layer);
+      BS.motion.setModalOpen("settings", true);
+    } else {
+      elements.layer.hidden = false;
+    }
     isOpen = true;
     try {
       elements.name.focus();
@@ -4648,9 +4925,11 @@
     if (!isOpen || (saving && !force)) {
       return;
     }
-    elements.layer.hidden = true;
     isOpen = false;
     saving = false;
+    if (BS.motion) {
+      BS.motion.setModalOpen("settings", false);
+    }
     photoRequest += 1;
     photoBusy = false;
     clearPhotoStatus();
@@ -4661,9 +4940,14 @@
     elements.searchLocation.disabled = false;
     elements.locationQuery.value = "";
     clearLocationError();
-    elements.locationStatus.textContent = "";
+    hideState(elements.locationStatus);
     clearLocationResults();
     resetBackupUI();
+    if (BS.motion) {
+      BS.motion.hideLayer(elements.layer);
+    } else {
+      elements.layer.hidden = true;
+    }
     if (BS.pwa && typeof BS.pwa.kick === "function") {
       BS.pwa.kick();
     }
@@ -4824,13 +5108,13 @@
     elements.locationQuery.addEventListener("input", function () {
       clearLocationError();
       if (!locationBusy) {
-        elements.locationStatus.textContent = "";
+        hideState(elements.locationStatus);
       }
     }, false);
     elements.exportBackup.addEventListener("click", handleExportBackup, false);
     elements.backupInput.addEventListener("change", handleBackupFile, false);
     elements.toggleBackupText.addEventListener("click", function () {
-      setBackupTextVisible(elements.backupTextPanel.hidden);
+      setBackupTextVisible(elements.toggleBackupText.getAttribute("aria-expanded") !== "true");
     }, false);
     elements.copyBackup.addEventListener("click", handleCopyBackup, false);
     elements.restoreBackupText.addEventListener("click", function () {
@@ -4872,7 +5156,7 @@
 (function (BS) {
   "use strict";
 
-  BS.build = { version: "1.0.0-8c471e41" };
+  BS.build = { version: "1.0.0-acbfcaf2" };
 
   var state = BS.store.defaultProfile();
   var hasProfile = false;
@@ -4886,6 +5170,8 @@
   var lastLayoutWidth = 0;
   var lastLayoutHeight = 0;
   var lastTouchY = null;
+  var hiddenAt = null;
+  var entranceTimer = null;
 
   function cacheElements() {
     elements.viewport = BS.util.byId("viewport");
@@ -5049,8 +5335,35 @@
     var scale = Math.min(width / 1024, height / 768);
     document.documentElement.style.fontSize = (16 * scale) + "px";
     elements.stage.style.setProperty("--ui-scale", String(scale));
+    elements.stage.style.setProperty("--ui-scale-pop", String(scale * 0.96));
     lastLayoutWidth = width;
     lastLayoutHeight = height;
+  }
+
+  function finishEntrance() {
+    if (entranceTimer !== null) {
+      window.clearTimeout(entranceTimer);
+      entranceTimer = null;
+    }
+    if (elements.stage) {
+      elements.stage.classList.remove("is-entering");
+    }
+  }
+
+  function playEntrance() {
+    if (!elements.stage || !hasProfile || document.hidden) {
+      return;
+    }
+    finishEntrance();
+    void elements.stage.offsetWidth;
+    elements.stage.classList.add("is-entering");
+    entranceTimer = window.setTimeout(finishEntrance, 1900);
+  }
+
+  function onEntranceEnd(event) {
+    if (event && event.animationName === "bs-controls-in") {
+      finishEntrance();
+    }
   }
 
   function settleLayout() {
@@ -5127,6 +5440,7 @@
   }
 
   function commit(draft) {
+    var wasReady = hasProfile;
     var next = BS.util.extend({}, state, draft, {
       schemaVersion: BS.store.SCHEMA_VERSION,
       updatedAt: Date.now()
@@ -5141,11 +5455,15 @@
       applyState();
       scheduleMidnight();
       BS.weather.resume();
+      if (!wasReady) {
+        playEntrance();
+      }
       return state;
     });
   }
 
   function restoreProfile(profile) {
+    var wasReady = hasProfile;
     var next = BS.util.extend({}, BS.store.defaultProfile(), profile, {
       schemaVersion: BS.store.SCHEMA_VERSION,
       updatedAt: Date.now()
@@ -5158,6 +5476,9 @@
       applyState();
       scheduleMidnight();
       BS.weather.resume(true);
+      if (!wasReady) {
+        playEntrance();
+      }
       return state;
     });
   }
@@ -5165,6 +5486,7 @@
   function boot() {
     cacheElements();
     settleLayout();
+    hiddenAt = document.hidden ? Date.now() : null;
     lockViewportPan();
     window.addEventListener("resize", settleLayout, false);
     window.addEventListener("orientationchange", settleLayout, false);
@@ -5182,9 +5504,21 @@
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) {
         clearMidnightTimer();
+        hiddenAt = Date.now();
+        if (BS.motion) {
+          BS.motion.setBackgrounded(true);
+        }
       } else {
+        var away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+        hiddenAt = null;
+        if (BS.motion) {
+          BS.motion.setBackgrounded(false);
+        }
         resumeTimeSensitive();
         settleLayout();
+        if (away >= 1000 && hasProfile && BS.motion && !BS.motion.isModalOpen()) {
+          playEntrance();
+        }
       }
     }, false);
     window.addEventListener("pageshow", function () {
@@ -5193,6 +5527,7 @@
     }, false);
     window.addEventListener("focus", resumeTimeSensitive, false);
     elements.art.addEventListener("load", analyzeArtworkIfNeeded, false);
+    elements.stage.addEventListener("animationend", onEntranceEnd, false);
     if (elements.buildVersion) {
       elements.buildVersion.textContent = "构建版本 " + BS.build.version;
     }
@@ -5228,6 +5563,7 @@
         applyState();
         scheduleMidnight();
         BS.weather.resume();
+        playEntrance();
       } else {
         state = BS.store.defaultProfile();
         hasProfile = false;
